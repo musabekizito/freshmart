@@ -4,10 +4,10 @@ pipeline {
   agent any
 
   parameters {
-    string(name: 'IMAGE_REPOSITORY', defaultValue: 'ghcr.io/OWNER/freshmart',
-           description: 'Registry image repository (lowercase, replace OWNER)')
-    booleanParam(name: 'DEPLOY', defaultValue: true,
-                 description: 'Publish the image and deploy (main branch only)')
+    string(name: 'IMAGE_REPOSITORY', defaultValue: 'freshmart/app',
+           description: 'Image name, lowercase. For publishing use ghcr.io/<your-github-user>/freshmart')
+    booleanParam(name: 'DEPLOY', defaultValue: false,
+                 description: 'Publish the image and deploy to Kubernetes (main branch only)')
   }
 
   environment {
@@ -69,13 +69,39 @@ pipeline {
 
     stage('SAST') {
       steps {
-        sh 'semgrep --config p/php --metrics=off --error --severity ERROR src public'
+        sh '''
+          mkdir -p build
+          semgrep --config p/php --metrics=off --disable-version-check \
+                  --error --severity ERROR --json -o build/semgrep.json src public
+        '''
+      }
+      post {
+        always { archiveArtifacts artifacts: 'build/semgrep.json', allowEmptyArchive: true }
       }
     }
 
     stage('Build Image') {
       steps {
-        sh 'docker build --target production -t "$IMAGE_REPOSITORY:$TAG" -t "$IMAGE_REPOSITORY:latest" .'
+        sh '''
+          docker build --target production \
+            --label org.opencontainers.image.revision="$GIT_COMMIT" \
+            --label org.opencontainers.image.version="$TAG" \
+            -t "$IMAGE_REPOSITORY:$TAG" -t "$IMAGE_REPOSITORY:latest" .
+        '''
+      }
+    }
+
+    stage('Smoke Test') {
+      steps {
+        sh '''
+          docker run --rm "$IMAGE_REPOSITORY:$TAG" php -m | grep -x pdo_pgsql
+          docker run -d --name fm-smoke-$BUILD_NUMBER "$IMAGE_REPOSITORY:$TAG"
+          sleep 8
+          docker exec fm-smoke-$BUILD_NUMBER curl -fs http://localhost/health
+        '''
+      }
+      post {
+        always { sh 'docker rm -f fm-smoke-$BUILD_NUMBER || true' }
       }
     }
 
@@ -86,6 +112,10 @@ pipeline {
                                           usernameVariable: 'REGISTRY_USER',
                                           passwordVariable: 'REGISTRY_PASSWORD')]) {
           sh '''
+            case "$IMAGE_REPOSITORY" in
+              ghcr.io/*) ;;
+              *) echo "IMAGE_REPOSITORY must start with ghcr.io/ to publish"; exit 1 ;;
+            esac
             echo "$REGISTRY_PASSWORD" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
             docker push "$IMAGE_REPOSITORY:$TAG"
             docker push "$IMAGE_REPOSITORY:latest"
@@ -116,7 +146,7 @@ pipeline {
   }
 
   post {
-    success { echo "Build ${env.BUILD_NUMBER} passed all checks" }
+    success { echo "Build ${env.BUILD_NUMBER} passed all checks: ${params.IMAGE_REPOSITORY}:${env.TAG}" }
     failure { echo 'Pipeline failed; publish and deploy are skipped unless every check passes.' }
     always  { sh 'docker image prune -f || true' }
   }
