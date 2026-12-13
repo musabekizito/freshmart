@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FreshMart Management System</title>
+<style>
+:root {
+  color-scheme: light;
+  --green: #287a4b;
+  --green-dark: #1d603a;
+  --green-soft: #eaf3e9;
+  --canvas: #f7f8f5;
+  --surface: #fff;
+  --ink: #27342b;
+  --muted: #78827a;
+  --line: #e5e9e2;
+  --yellow-soft: #fff6db;
+  --red: #b5473f;
+  --red-soft: #fff0ed;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font-size: 16px; line-height: 1.55; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+.app-shell { min-height: 100vh; }
+.site-header { display: flex; min-height: 72px; align-items: center; justify-content: space-between; gap: 20px; padding: 12px max(20px, calc((100% - 1120px) / 2)); border-bottom: 1px solid var(--line); background: var(--surface); }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
+.brand-mark { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 10px; background: var(--green); color: white; font-size: 19px; font-weight: 800; }
+.brand-name { display: block; font-size: 19px; font-weight: 750; letter-spacing: -.45px; }
+.brand-caption { display: block; color: var(--muted); font-size: 12px; }
+.branch-control { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 650; }
+.branch-control select { min-width: 150px; }
+#nav { position: sticky; top: 0; z-index: 10; display: flex; width: 100%; justify-content: center; gap: 5px; overflow-x: auto; padding: 8px 18px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.97); }
+#nav button { flex: 0 0 auto; padding: 9px 15px; border: 0; border-radius: 7px; background: transparent; color: #5d695f; font-size: 15px; font-weight: 650; white-space: nowrap; }
+#nav button:hover { background: var(--green-soft); color: var(--green-dark); }
+#nav button.on { background: var(--green); color: white; }
+main { width: min(100%, 1160px); margin: 0 auto; padding: 28px 22px 48px; }
+section { display: none; }
+section.on { display: block; }
+.page-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
+.eyebrow, .card-subtitle { display: none; }
+.page-heading h1 { margin: 0; font-size: 29px; letter-spacing: -.65px; line-height: 1.25; }
+.page-heading p { display: none; }
+.heading-actions { display: flex; align-items: center; gap: 8px; }
+.date-field { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 650; }
+.grid { display: grid; gap: 14px; }
+.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.card { min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.card h3 { margin: 0; font-size: 17px; font-weight: 700; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.kpi { min-height: 112px; padding: 15px; }
+.kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.kpi-icon { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 8px; background: var(--green-soft); color: var(--green); }
+.kpi-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.kpi b { display: block; margin-top: 10px; color: var(--ink); font-size: 25px; font-weight: 750; letter-spacing: -.5px; }
+.kpi small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.kpi.warning .kpi-icon { background: var(--yellow-soft); color: #946e0f; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 10px 8px; border-bottom: 1px solid #edf0ed; text-align: left; vertical-align: middle; }
+th { color: #7d887f; font-size: 12px; font-weight: 700; letter-spacing: .35px; text-transform: uppercase; }
+td { color: #39463d; font-size: 14px; }
+tbody tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; }
+.table-wrap { overflow-x: auto; }
+input, select { min-width: 0; padding: 10px 12px; border: 1px solid #dfe5dc; border-radius: 7px; background: #fff; color: var(--ink); font-size: 15px; outline: none; }
+input:focus, select:focus { border-color: #68a77b; box-shadow: 0 0 0 3px rgba(40,122,75,.12); }
+button.p { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 7px; padding: 8px 14px; border: 1px solid var(--green); border-radius: 7px; background: var(--green); color: #fff; font-size: 15px; font-weight: 650; }
+button.p:hover { background: var(--green-dark); }
+button.s { min-height: 36px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #526159; font-size: 14px; font-weight: 600; }
+button.s:hover { border-color: #bfd0bd; background: #f8faf7; }
+.row { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+.row > * { min-width: 0; flex: 1; }
+.row > button { flex: 0 0 auto; }
+.pgrid { display: grid; max-height: 62vh; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 9px; overflow: auto; padding: 2px; }
+button.prod { min-height: 100px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); text-align: left; }
+button.prod:hover { border-color: #9ac09d; background: #fbfdf9; }
+button.prod:focus-visible { outline: 3px solid rgba(40,122,75,.25); outline-offset: 2px; }
+.prod-name { display: block; font-size: 14px; font-weight: 700; }
+.prod-price { display: block; margin-top: 7px; color: var(--green); font-size: 15px; font-weight: 700; }
+.prod small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.prod.out { opacity: .45; cursor: not-allowed; }
+.tag { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 5px; background: var(--green-soft); color: var(--green-dark); font-size: 12px; font-weight: 700; }
+.tag.low { background: var(--yellow-soft); color: #88640e; }
+.tag.ordered { background: var(--yellow-soft); color: #88640e; }
+.card-head > .tag { display: none; }
+.actions { text-align: right; white-space: nowrap; }
+.actions button + button { margin-left: 5px; }
+button.danger { color: var(--red); }
+.form-grid > div { min-width: 0; }
+.form-grid > div input { width: 100%; }
+.total { margin: 12px 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink); font-size: 23px; font-weight: 750; text-align: right; }
+.muted { color: var(--muted); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 11px; }
+.form-grid input, .form-grid select { width: 100%; }
+.form-actions { display: flex; justify-content: flex-end; }
+.loyalty-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+#toast { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: none; max-width: min(420px, calc(100vw - 32px)); padding: 12px 15px; border-radius: 8px; background: #304337; color: #fff; font-size: 14px; }
+#toast.err { background: var(--red); }
+@media (max-width: 760px) {
+  .site-header { min-height: 64px; padding: 10px 16px; }
+  #nav { justify-content: flex-start; padding-right: 12px; padding-left: 12px; }
+  #nav button { padding: 9px 12px; font-size: 14px; }
+  main { padding: 22px 15px 34px; }
+  .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: 1fr; }
+  .g2 { grid-template-columns: 1fr; }
+  .page-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .heading-actions { width: 100%; }
+  .heading-actions .date-field { flex: 1; }
+}
+@media (max-width: 480px) {
+  .brand-caption { display: none; }
+  .branch-control { gap: 4px; font-size: 13px; }
+  .branch-control select { min-width: 105px; max-width: 132px; padding: 8px; font-size: 13px; }
+  .g4 { gap: 9px; }
+  .kpi { min-height: 105px; padding: 12px; }
+  .kpi-top { align-items: flex-start; font-size: 12px; }
+  .kpi-icon { width: 25px; height: 25px; flex: 0 0 auto; }
+  .kpi b { font-size: 21px; }
+  .card { padding: 14px; }
+  .form-grid { grid-template-columns: 1fr; }
+  .date-field { align-items: flex-start; flex-direction: column; }
+}
+</style></head><body>
+<div class="app-shell">
+ <header class="site-header">
+  <a class="brand" href="./" aria-label="FreshMart home"><span class="brand-mark">F</span><span><span class="brand-name">FreshMart</span><span class="brand-caption">Supermarket management</span></span></a>
+  <label class="branch-control">Branch<select id="branch" aria-label="Current branch"></select></label>
+ </header>
+ <nav id="nav" aria-label="Main navigation"></nav>
+ <main>
+<section id="dash">
+ <div class="page-heading"><div><div class="eyebrow">OVERVIEW · KIGALI REGION</div><h1>Dashboard</h1><p>Sales, inventory, and branch overview.</p></div><div class="heading-actions"><button class="p" onclick="loadDash()">Refresh</button></div></div>
+ <div class="grid g4" id="kpis">
+  <article class="card kpi"><div class="kpi-top"><span>Revenue (all branches)</span></div><b>—</b><small>Choose a date in Reports</small></article>
+  <article class="card kpi"><div class="kpi-top"><span>Transactions</span></div><b>—</b><small>Waiting for report data</small></article>
+  <article class="card kpi"><div class="kpi-top"><span>Average basket</span></div><b>—</b><small>Waiting for report data</small></article>
+  <article class="card kpi warning"><div class="kpi-top"><span>Low-stock items</span></div><b>—</b><small>Waiting for report data</small></article>
+ </div>
+ <div class="grid g2">
+  <div class="card"><div class="card-head"><div><h3>Low stock alerts</h3><p class="card-subtitle">Items that may need replenishment</p></div><span class="tag low">Review stock</span></div><div class="table-wrap"><table id="low"><tbody><tr><td class="muted" colspan="3">Inventory data will appear here.</td></tr></tbody></table></div></div>
+ </div>
+</section>
+
+<section id="reports">
+ <div class="page-heading"><div><div class="eyebrow">BUSINESS INSIGHTS</div><h1>Reports</h1><p>Review daily sales, best-selling products, and recent transactions.</p></div></div>
+ <div class="card">
+  <div class="row"><label class="date-field" for="rdate">Report date<input type="date" id="rdate"></label><select id="reportBranch" aria-label="Report branch"><option value="0">All branches</option></select><span class="muted">Daily totals and top products use this date. Recent sales show the latest transactions for this branch.</span><button class="p" type="button" onclick="loadReports().catch(e=>toast(e.message,1))">Run report</button></div>
+ </div>
+ <div class="grid g3" id="reportSummary">
+  <article class="card kpi"><div class="kpi-top"><span>Revenue</span></div><b>—</b><small>Waiting for report data</small></article>
+  <article class="card kpi"><div class="kpi-top"><span>Transactions</span></div><b>—</b><small>Waiting for report data</small></article>
+  <article class="card kpi"><div class="kpi-top"><span>Average sale</span></div><b>—</b><small>Waiting for report data</small></article>
+ </div>
+ <div class="grid g2">
+  <div class="card"><div class="card-head"><div><h3>Daily sales</h3><p class="card-subtitle">Revenue, transactions, and average sale by branch</p></div></div><div class="table-wrap"><table id="byBranch"><tbody><tr><td class="muted" colspan="4">Report data will appear here.</td></tr></tbody></table></div></div>
+  <div class="card"><div class="card-head"><div><h3>Top products</h3><p class="card-subtitle">Best sellers at the selected branch</p></div></div><div class="table-wrap"><table id="top"><tbody><tr><td class="muted" colspan="3">Product data will appear here.</td></tr></tbody></table></div></div>
+  <div class="card"><div class="card-head"><div><h3>Recent sales</h3><p class="card-subtitle">Latest completed transactions at the selected branch</p></div></div><div class="table-wrap"><table id="recent"><tbody><tr><td class="muted" colspan="4">Sales data will appear here.</td></tr></tbody></table></div></div>
+ </div>
+</section>
+
+<section id="pos">
+ <div class="page-heading"><div><div class="eyebrow">CHECKOUT · POINT OF SALE</div><h1>New sale</h1><p>Search products, build a basket, and complete payment.</p></div></div>
+ <div class="grid g2">
+  <div class="card">  <div class="card-head"><div><h3>Products</h3><p class="card-subtitle">Select an item to add it to the current sale</p></div></div><div class="row"><input id="q" placeholder="Search product or SKU..." aria-label="Search products" oninput="renderProducts()"></div><div class="pgrid" id="pgrid"><p class="muted">Products will appear when inventory loads.</p></div></div>
+  <div class="card"><div class="card-head"><div><h3>Current sale</h3><p class="card-subtitle">Customer and payment details</p></div><span class="tag">New transaction</span></div><div class="table-wrap"><table id="cart"><tbody><tr><td class="muted" colspan="3">Your basket is empty.</td></tr></tbody></table></div><div class="total" id="ctotal">0 RWF</div>
+   <div class="row"><input id="cphone" placeholder="Customer phone (loyalty)" aria-label="Customer phone"><button class="s" onclick="lookup()">Find</button></div>
+   <div class="muted" id="cinfo">Walk-in customer</div>
+   <div class="row" style="margin-top:16px"><select id="pay" aria-label="Payment method"><option value="cash">Cash</option><option value="momo">Mobile Money</option><option value="card">Card</option></select><button class="p" onclick="checkout()">Complete sale</button><button class="s" onclick="clearCart()">Clear</button></div>
+  </div>
+ </div>
+</section>
+
+<section id="inv">
+ <div class="page-heading"><div><div class="eyebrow">STOCK CONTROL</div><h1>Inventory</h1><p>Monitor availability and add products to the selected branch.</p></div></div>
+ <div class="grid g2">
+  <div class="card" style="grid-column:1/-1"><div class="card-head"><div><h3>Branch inventory</h3><p class="card-subtitle">Current stock and reorder status</p></div></div><div class="row"><input id="iq" placeholder="Filter by product or SKU..." aria-label="Filter inventory" oninput="renderInv()"></div><div class="table-wrap"><table id="invt"></table></div></div>
+  <div class="card" id="productForm"><div class="card-head"><div><h3 id="productFormTitle">Add a product</h3><p class="card-subtitle">Saved to the catalogue, branch inventories, and stock history. Opening stock goes to the selected branch.</p></div></div>
+   <div class="form-grid"><input id="n_sku" maxlength="40" placeholder="SKU" aria-label="SKU"><input id="n_name" maxlength="150" placeholder="Product name" aria-label="Product name"><input id="n_price" type="number" min="0" step="0.01" placeholder="Selling price (RWF)" aria-label="Selling price"><input id="n_cost" type="number" min="0" step="0.01" placeholder="Cost price (RWF)" aria-label="Cost price"><select id="n_cat" aria-label="Category"><option value="">No category</option></select><select id="n_sup" aria-label="Supplier"><option value="">No supplier</option></select><div id="openingStockField"><input id="n_qty" type="number" min="0" step="1" placeholder="Opening stock" aria-label="Opening stock"></div></div>
+   <div class="form-actions"><button class="s" id="cancelProductEdit" type="button" hidden onclick="cancelProductEdit()">Cancel</button><button class="p" id="productSubmit" type="button" onclick="addProduct()">Add product</button></div>
+  </div>
+ </div>
+</section>
+
+<section id="ord">
+ <div class="page-heading"><div><div class="eyebrow">PROCUREMENT</div><h1>Supplier orders</h1><p>Prepare purchase orders and receive stock into your branch.</p></div></div>
+ <div class="grid g2">
+  <div class="card"><div class="card-head"><div><h3 id="orderFormTitle">Create purchase order</h3><p class="card-subtitle">Choose a branch and supplier, then add order lines.</p></div></div>
+   <div class="row"><select id="po_branch" aria-label="Order branch"></select><select id="o_sup" aria-label="Supplier"></select><select id="po_status" aria-label="Order status" hidden><option value="pending">Pending</option><option value="ordered">Ordered</option><option value="cancelled">Cancelled</option></select></div><div class="table-wrap"><table id="olines"></table></div>
+   <div class="row"><select id="o_prod" aria-label="Product"></select><input id="o_qty" type="number" placeholder="Qty" aria-label="Quantity"><input id="o_cost" type="number" placeholder="Unit cost" aria-label="Unit cost"><button class="s" onclick="addLine()">Add item</button></div>
+   <div class="form-actions"><button class="s" id="cancelOrderEdit" type="button" hidden onclick="cancelOrderEdit()">Cancel</button><button class="p" id="orderSubmit" onclick="placeOrder()">Place order</button></div>
+  </div>
+  <div class="card"><div class="card-head"><div><h3>Purchase orders</h3><p class="card-subtitle">Track orders and receive deliveries.</p></div></div><div class="table-wrap"><table id="orders"></table></div></div>
+ </div>
+</section>
+
+<section id="cus">
+ <div class="page-heading"><div><div class="eyebrow">CUSTOMER EXPERIENCE</div><h1>Loyalty customers</h1><p>Recognize regulars and reward every visit.</p></div></div>
+ <div class="grid g2">
+  <div class="card"><div class="card-head"><div><h3 id="customerFormTitle">Register a customer</h3><p class="card-subtitle">Add a customer to the FreshMart rewards programme.</p></div></div>
+   <div class="form-grid"><input id="c_name" placeholder="Full name"><input id="c_phone" placeholder="Phone number"><input id="c_email" placeholder="Email (optional)"></div>
+   <div class="form-actions"><button class="s" id="cancelCustomerEdit" type="button" hidden onclick="cancelCustomerEdit()">Cancel</button><button class="p" id="customerSubmit" onclick="addCustomer()">Register customer</button></div><p class="loyalty-note">Customers earn 1 point per 100 RWF spent.</p>
+  </div>
+  <div class="card"><div class="card-head"><div><h3>Customer directory</h3><p class="card-subtitle">Your most recently active rewards members.</p></div></div><div class="table-wrap"><table id="custs"></table></div></div>
+ </div>
+</section>
+ </main>
+ <div id="toast" role="status" aria-live="polite"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),rwf=n=>Number(n||0).toLocaleString()+' RWF';
+const S={products:[],cart:{},customer:null,lines:[],editingProductId:null,editingCustomerId:null,editingOrderId:null};
+const API_BASE=new URL('./api/',window.location.href);
+async function api(p,o){const url=new URL(p.replace(/^\/api\//,''),API_BASE);const options=o?{method:o.method||(o.body?'POST':'GET'),...(o.body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)}:{})}:undefined;let r;try{r=await fetch(url,options)}catch(e){throw new Error(`Cannot connect to ${url}. Open FreshMart through Apache/PHP and check the API server.`)}const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
+function toast(m,e){const t=$('toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
+const tabs=[['dash','Dashboard'],['reports','Reports'],['pos','Point of Sale'],['inv','Inventory'],['ord','Supplier Orders'],['cus','Loyalty Customers']];
+$('nav').innerHTML=tabs.map(([k,l])=>`<button type="button" data-k="${k}" onclick="show('${k}')">${l}</button>`).join('');
+function show(k,refresh=true){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===k));document.querySelectorAll('nav button').forEach(b=>{const active=b.dataset.k===k;b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(refresh){const action={dash:loadDash,reports:loadReports,pos:loadProducts,inv:loadProducts,ord:loadOrders,cus:loadCustomers}[k];action().catch(e=>toast(e.message,1))}}
+const br=()=>+$('branch').value;
+async function loadProducts(){S.products=await api('/api/products?branch_id='+br());renderProducts();renderInv();$('o_prod').innerHTML=S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}
+function renderProducts(){const q=$('q').value.toLowerCase();$('pgrid').innerHTML=S.products.filter(p=>(p.name+p.sku).toLowerCase().includes(q)).map(p=>`<button type="button" class="prod ${p.stock<1?'out':''}" onclick="add(${p.id})" ${p.stock<1?'disabled':''}><span class="prod-name">${esc(p.name)}</span><span class="prod-price">${rwf(p.unit_price)}</span><small>Stock: ${p.stock}</small></button>`).join('')}
+function add(id){const p=S.products.find(x=>x.id==id);if((S.cart[id]||0)+1>p.stock)return toast('Not enough stock',1);S.cart[id]=(S.cart[id]||0)+1;renderCart()}
+function chg(id,d){const p=S.products.find(x=>x.id==id);const n=(S.cart[id]||0)+d;if(n>p.stock)return toast('Not enough stock',1);if(n<1)delete S.cart[id];else S.cart[id]=n;renderCart()}
+function clearCart(){S.cart={};renderCart()}
+function renderCart(){let t=0;$('cart').innerHTML='<tr><th>Item</th><th class="n">Qty</th><th class="n">Total</th></tr>'+Object.entries(S.cart).map(([id,q])=>{const p=S.products.find(x=>x.id==id);t+=p.unit_price*q;return `<tr><td>${esc(p.name)}</td><td class="n"><button class="s" onclick="chg(${id},-1)">-</button> ${q} <button class="s" onclick="chg(${id},1)">+</button></td><td class="n">${rwf(p.unit_price*q)}</td></tr>`}).join('');$('ctotal').textContent=rwf(t)}
+async function lookup(){const c=await api('/api/customers?phone='+encodeURIComponent($('cphone').value.trim()));if(c.id){S.customer=c;$('cinfo').textContent=`${c.full_name} - ${c.loyalty_points} points`}else{S.customer=null;$('cinfo').textContent='Not found. Register them in the Loyalty Customers tab.'}}
+async function checkout(){if(!Object.keys(S.cart).length)return toast('Cart is empty',1);try{const r=await api('/api/sales',{body:{branch_id:br(),customer_id:S.customer?.id,payment_method:$('pay').value,items:Object.entries(S.cart).map(([id,q])=>({product_id:+id,quantity:q}))}});toast(`Sale #${r.sale_id} done: ${rwf(r.total)}`+(r.points_earned?` (+${r.points_earned} pts)`:''));S.cart={};S.customer=null;$('cphone').value='';$('cinfo').textContent='Walk-in customer';renderCart();loadProducts()}catch(e){toast(e.message,1)}}
+function renderInv(){const q=$('iq').value.toLowerCase();$('invt').innerHTML='<tr><th>SKU</th><th>Product</th><th class="n">Price</th><th class="n">Stock</th><th>Status</th><th>Actions</th></tr>'+S.products.filter(p=>(p.name+p.sku).toLowerCase().includes(q)).map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td class="n">${rwf(p.unit_price)}</td><td class="n">${p.stock}</td><td><span class="tag ${p.stock<=p.reorder_level?'low':''}">${p.stock<=p.reorder_level?'Reorder':'OK'}</span></td><td class="actions"><button class="s" type="button" onclick="editProduct(${p.id})">Edit</button><button class="s danger" type="button" onclick="archiveProduct(${p.id})">Remove</button></td></tr>`).join('')||'<tr><td class="muted" colspan="6">No products match this search.</td></tr>'}
+function cancelProductEdit(){S.editingProductId=null;['n_sku','n_name','n_price','n_cost','n_qty'].forEach(id=>$(id).value='');$('productFormTitle').textContent='Add a product';$('productSubmit').textContent='Add product';$('cancelProductEdit').hidden=true;$('openingStockField').hidden=false}
+async function editProduct(id){try{const p=await api('/api/products/'+id);S.editingProductId=id;$('n_sku').value=p.sku;$('n_name').value=p.name;$('n_price').value=p.unit_price;$('n_cost').value=p.cost_price;$('n_cat').value=p.category_id||'';$('n_sup').value=p.supplier_id||'';$('productFormTitle').textContent='Edit product';$('productSubmit').textContent='Save changes';$('cancelProductEdit').hidden=false;$('openingStockField').hidden=true;$('productForm').scrollIntoView({behavior:'smooth',block:'center'});$('n_name').focus()}catch(e){toast(e.message,1)}}
+async function addProduct(){const details={sku:$('n_sku').value.trim(),name:$('n_name').value.trim(),unit_price:$('n_price').value,cost_price:$('n_cost').value,category_id:$('n_cat').value||null,supplier_id:$('n_sup').value||null};try{if(S.editingProductId){await api('/api/products/'+S.editingProductId,{method:'PUT',body:details});toast('Product updated')}else{await api('/api/products',{body:{...details,quantity:$('n_qty').value,branch_id:br()}});toast('Product added')}cancelProductEdit();await loadProducts()}catch(e){toast(e.message,1)}}
+async function archiveProduct(id){if(!confirm('Remove this product from sale? Its past sales and stock history will be kept.'))return;try{await api('/api/products/'+id,{method:'DELETE'});delete S.cart[id];renderCart();await loadProducts();toast('Product removed from sale')}catch(e){toast(e.message,1)}}
+function addLine(){const p=S.products.find(x=>x.id==$('o_prod').value);if(!p)return toast('No product is available to order',1);if(!$('o_qty').value||!$('o_cost').value)return toast('Enter quantity and unit cost',1);S.lines.push({product_id:p.id,name:p.name,quantity:+$('o_qty').value,unit_cost:+$('o_cost').value});$('o_qty').value=$('o_cost').value='';renderLines()}
+function renderLines(){const rows=S.lines.map((l,i)=>`<tr><td>${esc(l.name)}</td><td class="n">${l.quantity} × ${rwf(l.unit_cost)}</td><td><button class="s danger" type="button" aria-label="Remove ${esc(l.name)} from order" onclick="S.lines.splice(${i},1);renderLines()">Remove</button></td></tr>`).join('');$('olines').innerHTML='<tr><th>Product</th><th class="n">Quantity × Cost</th><th></th></tr>'+(rows||'<tr><td class="muted" colspan="3">No items added yet.</td></tr>')}
+function cancelOrderEdit(){S.editingOrderId=null;S.lines=[];$('po_branch').value=$('branch').value;$('po_status').value='ordered';$('po_status').hidden=true;$('orderFormTitle').textContent='Create purchase order';$('orderSubmit').textContent='Place order';$('cancelOrderEdit').hidden=true;renderLines()}
+async function editOrder(id){try{const order=await api('/api/purchase-orders/'+id);S.editingOrderId=id;$('po_branch').value=order.branch_id;$('o_sup').value=order.supplier_id;$('po_status').value=order.status;$('po_status').hidden=false;S.lines=order.items.map(item=>({product_id:+item.product_id,name:item.name,quantity:+item.quantity,unit_cost:+item.unit_cost}));renderLines();$('orderFormTitle').textContent='Edit purchase order #'+id;$('orderSubmit').textContent='Save order changes';$('cancelOrderEdit').hidden=false;$('orderFormTitle').scrollIntoView({behavior:'smooth',block:'center'})}catch(e){toast(e.message,1)}}
+async function placeOrder(){if(!S.lines.length)return toast('Add at least one line',1);try{const body={branch_id:$('po_branch').value,supplier_id:$('o_sup').value,items:S.lines.map(({product_id,quantity,unit_cost})=>({product_id,quantity,unit_cost}))};if(S.editingOrderId){body.status=$('po_status').value;await api('/api/purchase-orders/'+S.editingOrderId,{method:'PUT',body});toast('Purchase order updated')}else{await api('/api/purchase-orders',{body});toast('Order placed')}cancelOrderEdit();await loadOrders()}catch(e){toast(e.message,1)}}
+async function deleteOrder(id){if(!confirm('Delete this purchase order? Received orders are kept for stock history.'))return;try{await api('/api/purchase-orders/'+id,{method:'DELETE'});if(S.editingOrderId===id)cancelOrderEdit();await loadOrders();toast('Purchase order deleted')}catch(e){toast(e.message,1)}}
+async function loadOrders(){await loadProducts();const o=await api('/api/purchase-orders');const rows=o.map(x=>{const editable=x.status==='pending'||x.status==='ordered';const actions=(editable?`<button class="s" type="button" onclick="editOrder(${x.id})">Edit</button>`:'')+(x.status==='ordered'?`<button class="s" type="button" onclick="receive(${x.id})">Receive</button>`:'')+(x.status!=='received'?`<button class="s danger" type="button" onclick="deleteOrder(${x.id})">Delete</button>`:'');return `<tr><td>${x.id}</td><td>${esc(x.branch)}</td><td>${esc(x.supplier)}</td><td class="n">${rwf(x.total)}</td><td><span class="tag ${x.status}">${x.status}</span></td><td class="actions">${actions||'—'}</td></tr>`}).join('');$('orders').innerHTML='<tr><th>#</th><th>Branch</th><th>Supplier</th><th class="n">Total</th><th>Status</th><th>Actions</th></tr>'+(rows||'<tr><td class="muted" colspan="6">No purchase orders yet.</td></tr>')}
+async function receive(id){try{await api('/api/purchase-orders/receive',{body:{id}});toast('Stock received');loadOrders()}catch(e){toast(e.message,1)}}
+async function loadCustomers(){const c=await api('/api/customers/all');$('custs').innerHTML='<tr><th>Name</th><th>Phone</th><th>Email</th><th class="n">Points</th><th>Actions</th></tr>'+c.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.phone)}</td><td>${esc(x.email||'—')}</td><td class="n">${x.loyalty_points}</td><td class="actions"><button class="s" type="button" onclick="editCustomer(${x.id})">Edit</button><button class="s danger" type="button" onclick="deleteCustomer(${x.id})">Delete</button></td></tr>`).join('')||'<tr><td class="muted" colspan="5">No customers registered yet.</td></tr>'}
+function cancelCustomerEdit(){S.editingCustomerId=null;['c_name','c_phone','c_email'].forEach(i=>$(i).value='');$('customerFormTitle').textContent='Register a customer';$('customerSubmit').textContent='Register customer';$('cancelCustomerEdit').hidden=true}
+async function editCustomer(id){try{const c=await api('/api/customers/'+id);S.editingCustomerId=id;$('c_name').value=c.full_name;$('c_phone').value=c.phone;$('c_email').value=c.email||'';$('customerFormTitle').textContent='Edit customer';$('customerSubmit').textContent='Save customer';$('cancelCustomerEdit').hidden=false;$('customerFormTitle').scrollIntoView({behavior:'smooth',block:'center'});$('c_name').focus()}catch(e){toast(e.message,1)}}
+async function deleteCustomer(id){if(!confirm('Delete this customer? Customers with sales or loyalty history are protected.'))return;try{await api('/api/customers/'+id,{method:'DELETE'});if(S.editingCustomerId===id)cancelCustomerEdit();await loadCustomers();toast('Customer deleted')}catch(e){toast(e.message,1)}}
+async function addCustomer(){const body={full_name:$('c_name').value,phone:$('c_phone').value,email:$('c_email').value};try{if(S.editingCustomerId){await api('/api/customers/'+S.editingCustomerId,{method:'PUT',body});toast('Customer updated')}else{await api('/api/customers',{body});toast('Customer registered')}cancelCustomerEdit();await loadCustomers()}catch(e){toast(e.message,1)}}
+async function loadDash(){const d=$('rdate').value,b=br();const [rep,low]=await Promise.all([api('/api/reports/daily?date='+encodeURIComponent(d)),api('/api/inventory/low-stock?branch_id='+b)]);
+ const rev=rep.reduce((a,r)=>a+ +r.revenue,0),tx=rep.reduce((a,r)=>a+ +r.transactions,0);
+ const metricIcons=['<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M6 4v16M18 4v16M4 17h16"/></svg>','<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-3.2 2.5-5 6-5s5.5 1.8 6 5M17 11h4m-2-2v4"/></svg>','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18 9 12l4 3 7-9M15 6h5v5"/></svg>','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3.5 19h17zM12 9v4m0 3h.01"/></svg>'];
+ $('kpis').innerHTML=[['Revenue (all branches)',rwf(rev),'For selected report date'],['Transactions',tx.toLocaleString(),'Completed sales'],['Average basket',rwf(tx?rev/tx:0),'Revenue per sale'],['Low-stock items',low.length,'At selected branch']].map(([l,v,n],i)=>`<article class="card kpi ${i===3&&low.length?'warning':''}"><div class="kpi-top"><span>${l}</span><span class="kpi-icon">${metricIcons[i]}</span></div><b>${v}</b><small>${n}</small></article>`).join('');
+ $('low').innerHTML='<tr><th>Product</th><th class="n">Stock</th><th class="n">Reorder at</th></tr>'+(low.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.quantity}</td><td class="n">${r.reorder_level}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">All stock levels OK</td></tr>')}
+async function loadReports(){const d=$('rdate').value,b=Number($('reportBranch').value||0);const [rep,top,rec]=await Promise.all([api(`/api/reports/daily?date=${encodeURIComponent(d)}&branch_id=${b}`),api(`/api/reports/top-products?date=${encodeURIComponent(d)}&branch_id=${b}`),api('/api/sales/recent?branch_id='+b)]);
+ const rev=rep.reduce((a,r)=>a+ +r.revenue,0),tx=rep.reduce((a,r)=>a+ +r.transactions,0);
+ $('reportSummary').innerHTML=[['Revenue',rwf(rev),'For selected date and branch'],['Transactions',tx.toLocaleString(),'Completed sales'],['Average sale',rwf(tx?rev/tx:0),'Revenue per transaction']].map(([l,v,n])=>`<article class="card kpi"><div class="kpi-top"><span>${l}</span></div><b>${v}</b><small>${n}</small></article>`).join('');
+ $('byBranch').innerHTML='<tr><th>Branch</th><th class="n">Transactions</th><th class="n">Revenue</th><th class="n">Average sale</th></tr>'+(rep.map(r=>`<tr><td>${esc(r.branch)}</td><td class="n">${r.transactions}</td><td class="n">${rwf(r.revenue)}</td><td class="n">${rwf(r.transactions?+r.revenue/+r.transactions:0)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No sales for this date and branch.</td></tr>');
+ $('top').innerHTML='<tr><th>Product</th><th class="n">Units</th><th class="n">Revenue</th></tr>'+(top.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.units}</td><td class="n">${rwf(r.revenue)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No data</td></tr>');
+ $('recent').innerHTML='<tr><th>#</th><th>Time</th><th>Customer</th><th class="n">Total</th></tr>'+(rec.map(r=>`<tr><td>${r.id}</td><td>${r.time}</td><td>${esc(r.customer)}</td><td class="n">${rwf(r.total_amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No sales yet</td></tr>')}
+$('rdate').value=new Date().toISOString().slice(0,10);
+$('branch').onchange=()=>{S.cart={};renderCart();if(!S.editingOrderId)$('po_branch').value=br();document.querySelector('nav .on')&&show(document.querySelector('nav .on').dataset.k)};
+show('dash',false);
+(async()=>{try{const [b,c,s]=await Promise.all([api('/api/branches'),api('/api/categories'),api('/api/suppliers')]);
+ $('branch').innerHTML=b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ $('reportBranch').innerHTML='<option value="0">All branches</option>'+b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ $('po_branch').innerHTML=b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('po_branch').value=$('branch').value;
+ $('n_cat').innerHTML='<option value="">No category</option>'+c.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ $('n_sup').innerHTML='<option value="">No supplier</option>'+s.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ $('o_sup').innerHTML='<option value="">Select supplier</option>'+s.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ show('dash')}catch(e){toast('Dashboard data is unavailable: '+e.message,1)}})();
+</script></body></html>
