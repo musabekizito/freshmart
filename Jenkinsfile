@@ -93,26 +93,39 @@ pipeline {
           junit allowEmptyResults: true, testResults: 'build/junit-integration.xml'
         }
       }
+    } 
+
+
+stage('SAST') {
+    steps {
+        sh '''
+            mkdir -p build
+
+            echo "Starting FreshMart PHP security scan..."
+
+            semgrep --version
+
+            semgrep \
+                --config p/php \
+                --metrics=off \
+                --disable-version-check \
+                --error \
+                --severity ERROR \
+                --json \
+                -o build/semgrep.json \
+                src public
+
+            echo "SAST scan completed successfully."
+        '''
     }
 
-    stage('SAST') {
-      steps {
-        sh '''
-          mkdir -p build
-          if command -v semgrep >/dev/null 2>&1; then
-            SEMGREP="semgrep"
-          else
-            SEMGREP="docker run --rm -v jenkins_home:/var/jenkins_home -w $WORKSPACE semgrep/semgrep semgrep"
-          fi
-          echo "Using: $SEMGREP"
-          $SEMGREP --config p/php --metrics=off --disable-version-check \
-                   --error --severity ERROR --json -o build/semgrep.json src public
-        '''
-      }
-      post {
-        always { archiveArtifacts artifacts: 'build/semgrep.json', allowEmptyArchive: true }
-      }
+    post {
+        always {
+            archiveArtifacts artifacts: 'build/semgrep.json',
+                             allowEmptyArchive: true
+        }
     }
+}
 
     stage('Build Image') {
       steps {
