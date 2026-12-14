@@ -38,6 +38,7 @@ section { display: none; }
 section.on { display: block; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
 .eyebrow, .card-subtitle { display: none; }
+.print-header { display: none; }
 .page-heading h1 { margin: 0; font-size: 29px; letter-spacing: -.65px; line-height: 1.25; }
 .page-heading p { display: none; }
 .heading-actions { display: flex; align-items: center; gap: 8px; }
@@ -122,6 +123,36 @@ button.danger { color: var(--red); }
   .form-grid { grid-template-columns: 1fr; }
   .date-field { align-items: flex-start; flex-direction: column; }
 }
+@media print {
+  @page { size: A4 portrait; margin: 14mm; }
+  body { background: #fff; color: #17231a; font-size: 10pt; }
+  .site-header, #nav, #reports .report-controls, #toast { display: none !important; }
+  main { width: auto; margin: 0; padding: 0; }
+  section { display: none !important; }
+  section#reports.on { display: block !important; }
+  #reports .print-header { display: block; margin-bottom: 18pt; padding-bottom: 10pt; border-bottom: 2px solid #287a4b; }
+  #reports .print-brand { margin: 0; color: #287a4b; font-size: 10pt; font-weight: 750; letter-spacing: .5pt; text-transform: uppercase; }
+  #reports .print-header h1 { margin: 4pt 0 8pt; font-size: 23pt; }
+  #reports .print-meta { display: flex; flex-wrap: wrap; gap: 6pt 24pt; color: #39463d; font-size: 9pt; }
+  #reports .page-heading { display: none; }
+  #reports .report-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8pt; margin-bottom: 10pt; }
+  #reports .report-data-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8pt; }
+  #reports .report-data-grid > .card { break-inside: avoid; padding: 10pt; border: 1px solid #cfd7ce; border-radius: 0; box-shadow: none; }
+  #reports .report-data-grid > .card:last-child { grid-column: 1 / -1; break-inside: auto; }
+  #reports .card-head { margin-bottom: 5pt; }
+  #reports .card h3 { font-size: 11pt; }
+  #reports .card-subtitle { display: block; margin: 2pt 0 0; color: #59645b; font-size: 8pt; }
+  #reports .kpi { min-height: 0; padding: 9pt; }
+  #reports .kpi-top, #reports .kpi small { color: #59645b; font-size: 8pt; }
+  #reports .kpi b { margin-top: 4pt; font-size: 15pt; }
+  #reports .table-wrap { overflow: visible; }
+  #reports table { width: 100%; font-size: 8pt; }
+  #reports th, #reports td { padding: 5pt 4pt; border-bottom: 1px solid #dfe5dc; }
+  #reports th { color: #39463d; font-size: 7pt; }
+  #reports td { color: #17231a; font-size: 8pt; }
+  #reports thead { display: table-header-group; }
+  #reports tr { break-inside: avoid; }
+}
 </style></head><body>
 <div class="app-shell">
  <header class="site-header">
@@ -145,15 +176,20 @@ button.danger { color: var(--red); }
 
 <section id="reports">
  <div class="page-heading"><div><div class="eyebrow">BUSINESS INSIGHTS</div><h1>Reports</h1><p>Review daily sales, best-selling products, and recent transactions.</p></div></div>
- <div class="card">
-  <div class="row"><label class="date-field" for="rdate">Report date<input type="date" id="rdate"></label><select id="reportBranch" aria-label="Report branch"><option value="0">All branches</option></select><span class="muted">Daily totals and top products use this date. Recent sales show the latest transactions for this branch.</span><button class="p" type="button" onclick="loadReports().catch(e=>toast(e.message,1))">Run report</button></div>
+ <div class="print-header" id="reportPrintHeader">
+  <p class="print-brand">FreshMart · Business report</p>
+  <h1>Daily sales report</h1>
+  <div class="print-meta"><span>Report date: <strong id="printReportDate">—</strong></span><span>Branch: <strong id="printReportBranch">—</strong></span><span>Generated: <strong id="printGeneratedAt">—</strong></span></div>
  </div>
- <div class="grid g3" id="reportSummary">
+ <div class="card report-controls">
+  <div class="row"><label class="date-field" for="rdate">Report date<input type="date" id="rdate"></label><select id="reportBranch" aria-label="Report branch"><option value="0">All branches</option></select><span class="muted">Daily totals and top products use this date. Recent sales show the latest transactions for this branch.</span><button class="p" type="button" onclick="loadReports().catch(e=>toast(e.message,1))">Run report</button><button class="s" id="printReportButton" type="button" onclick="printReport().catch(e=>toast(e.message,1))" aria-label="Print report">Print report</button></div>
+ </div>
+ <div class="grid g3 report-summary" id="reportSummary">
   <article class="card kpi"><div class="kpi-top"><span>Revenue</span></div><b>—</b><small>Waiting for report data</small></article>
   <article class="card kpi"><div class="kpi-top"><span>Transactions</span></div><b>—</b><small>Waiting for report data</small></article>
   <article class="card kpi"><div class="kpi-top"><span>Average sale</span></div><b>—</b><small>Waiting for report data</small></article>
  </div>
- <div class="grid g2">
+ <div class="grid g2 report-data-grid">
   <div class="card"><div class="card-head"><div><h3>Daily sales</h3><p class="card-subtitle">Revenue, transactions, and average sale by branch</p></div></div><div class="table-wrap"><table id="byBranch"><tbody><tr><td class="muted" colspan="4">Report data will appear here.</td></tr></tbody></table></div></div>
   <div class="card"><div class="card-head"><div><h3>Top products</h3><p class="card-subtitle">Best sellers at the selected branch</p></div></div><div class="table-wrap"><table id="top"><tbody><tr><td class="muted" colspan="3">Product data will appear here.</td></tr></tbody></table></div></div>
   <div class="card"><div class="card-head"><div><h3>Recent sales</h3><p class="card-subtitle">Latest completed transactions at the selected branch</p></div></div><div class="table-wrap"><table id="recent"><tbody><tr><td class="muted" colspan="4">Sales data will appear here.</td></tr></tbody></table></div></div>
@@ -251,10 +287,15 @@ async function loadDash(){const d=$('rdate').value,b=br();const [rep,low]=await 
  $('low').innerHTML='<tr><th>Product</th><th class="n">Stock</th><th class="n">Reorder at</th></tr>'+(low.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.quantity}</td><td class="n">${r.reorder_level}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">All stock levels OK</td></tr>')}
 async function loadReports(){const d=$('rdate').value,b=Number($('reportBranch').value||0);const [rep,top,rec]=await Promise.all([api(`/api/reports/daily?date=${encodeURIComponent(d)}&branch_id=${b}`),api(`/api/reports/top-products?date=${encodeURIComponent(d)}&branch_id=${b}`),api('/api/sales/recent?branch_id='+b)]);
  const rev=rep.reduce((a,r)=>a+ +r.revenue,0),tx=rep.reduce((a,r)=>a+ +r.transactions,0);
+ const reportDate=new Date(`${d}T00:00:00`);
+ $('printReportDate').textContent=Number.isNaN(reportDate.getTime())?d:reportDate.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
+ const selectedBranch=$('reportBranch').selectedOptions[0];
+ $('printReportBranch').textContent=selectedBranch?selectedBranch.textContent:'All branches';
  $('reportSummary').innerHTML=[['Revenue',rwf(rev),'For selected date and branch'],['Transactions',tx.toLocaleString(),'Completed sales'],['Average sale',rwf(tx?rev/tx:0),'Revenue per transaction']].map(([l,v,n])=>`<article class="card kpi"><div class="kpi-top"><span>${l}</span></div><b>${v}</b><small>${n}</small></article>`).join('');
- $('byBranch').innerHTML='<tr><th>Branch</th><th class="n">Transactions</th><th class="n">Revenue</th><th class="n">Average sale</th></tr>'+(rep.map(r=>`<tr><td>${esc(r.branch)}</td><td class="n">${r.transactions}</td><td class="n">${rwf(r.revenue)}</td><td class="n">${rwf(r.transactions?+r.revenue/+r.transactions:0)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No sales for this date and branch.</td></tr>');
- $('top').innerHTML='<tr><th>Product</th><th class="n">Units</th><th class="n">Revenue</th></tr>'+(top.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.units}</td><td class="n">${rwf(r.revenue)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No data</td></tr>');
- $('recent').innerHTML='<tr><th>#</th><th>Time</th><th>Customer</th><th class="n">Total</th></tr>'+(rec.map(r=>`<tr><td>${r.id}</td><td>${r.time}</td><td>${esc(r.customer)}</td><td class="n">${rwf(r.total_amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No sales yet</td></tr>')}
+ $('byBranch').innerHTML='<thead><tr><th>Branch</th><th class="n">Transactions</th><th class="n">Revenue</th><th class="n">Average sale</th></tr></thead><tbody>'+(rep.map(r=>`<tr><td>${esc(r.branch)}</td><td class="n">${r.transactions}</td><td class="n">${rwf(r.revenue)}</td><td class="n">${rwf(r.transactions?+r.revenue/+r.transactions:0)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No sales for this date and branch.</td></tr>')+'</tbody>';
+ $('top').innerHTML='<thead><tr><th>Product</th><th class="n">Units</th><th class="n">Revenue</th></tr></thead><tbody>'+(top.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.units}</td><td class="n">${rwf(r.revenue)}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">No data</td></tr>')+'</tbody>';
+ $('recent').innerHTML='<thead><tr><th>#</th><th>Time</th><th>Customer</th><th class="n">Total</th></tr></thead><tbody>'+(rec.map(r=>`<tr><td>${r.id}</td><td>${r.time}</td><td>${esc(r.customer)}</td><td class="n">${rwf(r.total_amount)}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No sales yet</td></tr>')+'</tbody>'}
+async function printReport(){await loadReports();$('printGeneratedAt').textContent=new Date().toLocaleString();window.print()}
 $('rdate').value=new Date().toISOString().slice(0,10);
 $('branch').onchange=()=>{S.cart={};renderCart();if(!S.editingOrderId)$('po_branch').value=br();document.querySelector('nav .on')&&show(document.querySelector('nav .on').dataset.k)};
 show('dash',false);
