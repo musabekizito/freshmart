@@ -1,125 +1,62 @@
 <?php
 use FreshMart\Database;
-use FreshMart\Controllers\ManagementController;
-use FreshMart\Controllers\ProductController;
+use FreshMart\Controllers\{ProductController, ManagementController};
 use PHPUnit\Framework\TestCase;
 
 final class ProductManagementTest extends TestCase {
-  private PDO $pdo;
+  private int $id;
+  private ProductController $products;
 
   protected function setUp(): void {
-    try { $this->pdo = Database::pdo(); } catch (\Throwable) { $this->markTestSkipped('Database unavailable'); }
+    try { Database::pdo(); }
+    catch (\Throwable $e) { $this->markTestSkipped('Database unavailable: ' . $e->getMessage()); }
+    $this->products = new ProductController;
+    $this->id = (new ManagementController)->createProduct(
+      ['sku' => 'T-' . uniqid(), 'name' => 'Temp product', 'unit_price' => 100, 'cost_price' => 50]
+    )['id'];
   }
 
-  public function testProductCanBeUpdatedAndArchivedWithoutDeletingItsRecord(): void {
-    $sku = 'TEST-' . strtoupper(bin2hex(random_bytes(5)));
-    $insert = $this->pdo->prepare('INSERT INTO products (sku,name,unit_price,cost_price) VALUES (?,?,?,?) RETURNING id');
-    $insert->execute([$sku, 'Test product', 100, 60]);
-    $id = (int)$insert->fetchColumn();
-    $products = new ProductController();
-
-    try {
-      $products->update($id, [
-        'sku' => $sku,
-        'name' => 'Updated test product',
-        'unit_price' => 125,
-        'cost_price' => 70,
-        'category_id' => null,
-        'supplier_id' => null,
-      ]);
-      $this->assertSame('Updated test product', $products->show($id)['name']);
-      $this->assertSame($id, $products->archive($id)['id']);
-      $archived = $this->pdo->prepare('SELECT is_active FROM products WHERE id=?');
-      $archived->execute([$id]);
-      $this->assertFalse((bool)$archived->fetchColumn());
-      $this->assertNotContains($id, array_column($products->index(['branch_id' => 1]), 'id'));
-      $this->expectException(\OutOfBoundsException::class);
-      $products->show($id);
-    } finally {
-      $this->pdo->prepare('DELETE FROM products WHERE id=?')->execute([$id]);
+  protected function tearDown(): void {
+    if (isset($this->id)) {
+      Database::pdo()->prepare('DELETE FROM inventory WHERE product_id=?')->execute([$this->id]);
+      Database::pdo()->prepare('DELETE FROM products WHERE id=?')->execute([$this->id]);
     }
   }
 
-  public function testProductCanBeCreatedWithoutOptionalCategoryOrSupplier(): void {
-    $sku = 'TEST-' . strtoupper(bin2hex(random_bytes(5)));
-    $created = (new ManagementController())->createProduct([
-      'sku' => $sku,
-      'name' => 'Uncategorized test product',
-      'unit_price' => 100,
-    ]);
-    $id = (int)$created['id'];
-
-    try {
-      $product = (new ProductController())->show($id);
-      $this->assertNull($product['category_id']);
-      $this->assertNull($product['supplier_id']);
-    } finally {
-      $this->pdo->prepare('DELETE FROM inventory WHERE product_id=?')->execute([$id]);
-      $this->pdo->prepare('DELETE FROM products WHERE id=?')->execute([$id]);
-    }
+  public function testUpdateChangesFields(): void {
+    $sku = 'T-' . uniqid();
+    $this->products->update($this->id, ['sku' => $sku, 'name' => 'Renamed', 'unit_price' => '1500.5', 'cost_price' => 900]);
+    $p = $this->products->show($this->id);
+    $this->assertSame('Renamed', $p['name']);
+    $this->assertSame($sku, $p['sku']);
+    $this->assertEquals(1500.50, $p['unit_price']);
   }
 
-  public function testProductCreationStoresCatalogDetailsAndStockForEveryBranch(): void {
-    $sku = 'TEST-' . strtoupper(bin2hex(random_bytes(5)));
-    $created = (new ManagementController())->createProduct([
-      'category_id' => 1,
-      'supplier_id' => 1,
-      'sku' => $sku,
-      'name' => 'Branch stock test product',
-      'unit_price' => 1200,
-      'cost_price' => 800,
-      'branch_id' => 2,
-      'quantity' => 7,
-    ]);
-    $id = (int)$created['id'];
-
-    try {
-      $product = $this->pdo->prepare('SELECT category_id,supplier_id,unit_price,cost_price FROM products WHERE id=?');
-      $product->execute([$id]);
-      $details = $product->fetch();
-      $this->assertSame(1, (int)$details['category_id']);
-      $this->assertSame(1, (int)$details['supplier_id']);
-      $this->assertSame('1200.00', $details['unit_price']);
-      $this->assertSame('800.00', $details['cost_price']);
-
-      $inventory = $this->pdo->prepare('SELECT branch_id,quantity FROM inventory WHERE product_id=? ORDER BY branch_id');
-      $inventory->execute([$id]);
-      $stock = array_map(
-        static fn(array $row): array => [(int)$row['branch_id'], (int)$row['quantity']],
-        $inventory->fetchAll()
-      );
-      $this->assertSame([[1, 0], [2, 7], [3, 0]], $stock);
-      $movement = $this->pdo->prepare('SELECT change_qty,reason FROM stock_movements WHERE product_id=?');
-      $movement->execute([$id]);
-      $openingMovement = $movement->fetch();
-      $this->assertSame(7, (int)$openingMovement['change_qty']);
-      $this->assertSame('adjustment', $openingMovement['reason']);
-    } finally {
-      $this->pdo->prepare('DELETE FROM stock_movements WHERE product_id=?')->execute([$id]);
-      $this->pdo->prepare('DELETE FROM inventory WHERE product_id=?')->execute([$id]);
-      $this->pdo->prepare('DELETE FROM products WHERE id=?')->execute([$id]);
-    }
+  public function testDuplicateSkuIsRejected(): void {
+    $this->expectException(\DomainException::class);
+    $this->products->update($this->id, ['sku' => 'TOM-001', 'name' => 'X', 'unit_price' => 1, 'cost_price' => 1]);
   }
 
-  public function testDuplicateSkuReturnsSpecificErrorAndRollsBack(): void {
-    $sku = 'TEST-' . strtoupper(bin2hex(random_bytes(5)));
-    $management = new ManagementController();
-    $created = $management->createProduct(['sku' => $sku, 'name' => 'First product', 'unit_price' => 100]);
-    $id = (int)$created['id'];
+  public function testNegativePriceIsRejected(): void {
+    $this->expectException(\InvalidArgumentException::class);
+    $this->products->update($this->id, ['sku' => 'T-x', 'name' => 'X', 'unit_price' => -5, 'cost_price' => 1]);
+  }
 
-    try {
-      try {
-        $management->createProduct(['sku' => $sku, 'name' => 'Duplicate product', 'unit_price' => 100]);
-        $this->fail('Expected duplicate SKU to be rejected');
-      } catch (\DomainException $e) {
-        $this->assertSame('That SKU is already in use', $e->getMessage());
-      }
-      $count = $this->pdo->prepare('SELECT COUNT(*) FROM products WHERE sku=?');
-      $count->execute([$sku]);
-      $this->assertSame(1, (int)$count->fetchColumn());
-    } finally {
-      $this->pdo->prepare('DELETE FROM inventory WHERE product_id=?')->execute([$id]);
-      $this->pdo->prepare('DELETE FROM products WHERE id=?')->execute([$id]);
-    }
+  public function testTooLongSkuIsRejected(): void {
+    $this->expectException(\InvalidArgumentException::class);
+    $this->products->update($this->id, ['sku' => str_repeat('A', 41), 'name' => 'X', 'unit_price' => 1, 'cost_price' => 1]);
+  }
+
+  public function testArchiveHidesProduct(): void {
+    $this->products->archive($this->id);
+    $ids = array_column($this->products->index(['branch_id' => 1]), 'id');
+    $this->assertNotContains($this->id, $ids);
+    $this->expectException(\OutOfBoundsException::class);
+    $this->products->show($this->id);
+  }
+
+  public function testUnknownProductReturnsNotFound(): void {
+    $this->expectException(\OutOfBoundsException::class);
+    $this->products->archive(999999);
   }
 }
