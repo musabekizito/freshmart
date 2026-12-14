@@ -28,12 +28,23 @@ pipeline {
       steps { checkout scm }
     }
 
+    stage('Preflight') {
+      steps {
+        sh '''
+          docker version --format 'docker server {{.Server.Version}}'
+          docker compose version
+          semgrep --version
+        '''
+      }
+    }
+
     stage('Unit Tests') {
       steps {
         sh '''
           mkdir -p build
           docker build --target test -t freshmart-test:$BUILD_NUMBER .
-          docker run --name fm-unit-$BUILD_NUMBER freshmart-test:$BUILD_NUMBER vendor/bin/phpunit --testsuite unit
+          docker run --name fm-unit-$BUILD_NUMBER freshmart-test:$BUILD_NUMBER \
+            vendor/bin/phpunit --testsuite unit --fail-on-skipped
         '''
       }
       post {
@@ -47,7 +58,7 @@ pipeline {
       }
     }
 
-  stage('Integration Tests') {
+    stage('Integration Tests') {
       steps {
         sh '''
           mkdir -p build
@@ -77,7 +88,13 @@ pipeline {
         '''
       }
       post {
-        always { archiveArtifacts artifacts: 'build/semgrep.json', allowEmptyArchive: true }
+        always {
+          sh '''
+            semgrep --config p/php --metrics=off --disable-version-check \
+                    --severity ERROR --quiet src public || true
+          '''
+          archiveArtifacts artifacts: 'build/semgrep.json', allowEmptyArchive: true
+        }
       }
     }
 
@@ -97,8 +114,16 @@ pipeline {
         sh '''
           docker run --rm "$IMAGE_REPOSITORY:$TAG" php -m | grep -x pdo_pgsql
           docker run -d --name fm-smoke-$BUILD_NUMBER "$IMAGE_REPOSITORY:$TAG"
-          sleep 8
-          docker exec fm-smoke-$BUILD_NUMBER curl -fs http://localhost/health
+          for i in $(seq 1 15); do
+            if docker exec fm-smoke-$BUILD_NUMBER curl -fs http://localhost/health; then
+              echo " <- healthy after $((i*2)) seconds"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Smoke test failed: /health did not answer"
+          docker logs fm-smoke-$BUILD_NUMBER --tail 20
+          exit 1
         '''
       }
       post {
@@ -149,6 +174,11 @@ pipeline {
   post {
     success { echo "Build ${env.BUILD_NUMBER} passed all checks: ${params.IMAGE_REPOSITORY}:${env.TAG}" }
     failure { echo 'Pipeline failed; publish and deploy are skipped unless every check passes.' }
-    always  { sh 'docker image prune -f || true' }
+    always  {
+      sh '''
+        docker rmi freshmart-test:$BUILD_NUMBER || true
+        docker image prune -f || true
+      '''
+    }
   }
 }
