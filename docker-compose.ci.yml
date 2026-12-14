@@ -1,5 +1,6 @@
 services:
   db:
+    image: freshmart-ci-db:latest
     build:
       context: .
       dockerfile: Dockerfile.db

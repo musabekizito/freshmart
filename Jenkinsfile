@@ -67,13 +67,19 @@ pipeline {
       }
     }
 
-    stage('Integration Tests') {
+      stage('Integration Tests') {
       steps {
         sh '''
           mkdir -p build
           $COMPOSE down --volumes --remove-orphans || true
-          $COMPOSE up -d --build --wait db
-          $COMPOSE run -T --build --name fm-it-$BUILD_NUMBER test \
+          $COMPOSE build db test
+          $COMPOSE up -d --wait db
+          for i in $(seq 1 30); do
+            if $COMPOSE exec -T db pg_isready -h 127.0.0.1 -U freshmart -d freshmart_db; then break; fi
+            sleep 2
+          done
+          $COMPOSE exec -T db psql -h 127.0.0.1 -U freshmart -d freshmart_db -c "SELECT COUNT(*) AS products FROM products"
+          $COMPOSE run -T --no-deps --name fm-it-$BUILD_NUMBER test \
             vendor/bin/phpunit --testsuite integration --fail-on-skipped --display-skipped
         '''
       }
