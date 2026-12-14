@@ -17,7 +17,7 @@ pipeline {
   }
 
   options {
-    timestamps()
+    skipDefaultCheckout(true)
     timeout(time: 30, unit: 'MINUTES')
     disableConcurrentBuilds()
     buildDiscarder(logRotator(numToKeepStr: '10'))
@@ -25,7 +25,10 @@ pipeline {
 
   stages {
     stage('Checkout') {
-      steps { checkout scm }
+      steps {
+        checkout scm
+        sh 'git log -1 --pretty="commit %h: %s"'
+      }
     }
 
     stage('Preflight') {
@@ -33,7 +36,7 @@ pipeline {
         sh '''
           docker version --format 'docker server {{.Server.Version}}'
           docker compose version
-          semgrep --version
+          (semgrep --version && echo "semgrep: local install") || echo "semgrep: not installed, SAST will use the semgrep/semgrep image"
         '''
       }
     }
@@ -62,6 +65,7 @@ pipeline {
       steps {
         sh '''
           mkdir -p build
+          $COMPOSE down --volumes --remove-orphans || true
           $COMPOSE up -d --build --wait db
           $COMPOSE run -T --build --name fm-it-$BUILD_NUMBER test \
             vendor/bin/phpunit --testsuite integration --fail-on-skipped --display-skipped
@@ -83,18 +87,18 @@ pipeline {
       steps {
         sh '''
           mkdir -p build
-          semgrep --config p/php --metrics=off --disable-version-check \
-                  --error --severity ERROR --json -o build/semgrep.json src public
+          if command -v semgrep >/dev/null 2>&1; then
+            SEMGREP="semgrep"
+          else
+            SEMGREP="docker run --rm -v jenkins_home:/var/jenkins_home -w $WORKSPACE semgrep/semgrep semgrep"
+          fi
+          echo "Using: $SEMGREP"
+          $SEMGREP --config p/php --metrics=off --disable-version-check \
+                   --error --severity ERROR --json -o build/semgrep.json src public
         '''
       }
       post {
-        always {
-          sh '''
-            semgrep --config p/php --metrics=off --disable-version-check \
-                    --severity ERROR --quiet src public || true
-          '''
-          archiveArtifacts artifacts: 'build/semgrep.json', allowEmptyArchive: true
-        }
+        always { archiveArtifacts artifacts: 'build/semgrep.json', allowEmptyArchive: true }
       }
     }
 
