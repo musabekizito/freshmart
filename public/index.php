@@ -10,6 +10,7 @@ $body = json_decode(file_get_contents('php://input'), true) ?? [];
 $m = new ManagementController;
 $products = new ProductController;
 $productId = preg_match('#^/api/products/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
+$customerId = preg_match('#^/api/customers/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 try {
   $out = match (true) {
     $path === '/health' => ['status' => 'ok'],
@@ -36,6 +37,9 @@ try {
     $path === '/api/customers/all' => $m->customers(),
     $path === '/api/customers' && $method === 'GET' => (new CustomerController)->find($_GET),
     $path === '/api/customers' && $method === 'POST' => (new CustomerController)->create($body),
+    $customerId !== null && $method === 'GET' => (new CustomerController)->show($customerId),
+    $customerId !== null && $method === 'PUT' => (new CustomerController)->update($customerId, $body),
+    $customerId !== null && $method === 'DELETE' => (new CustomerController)->delete($customerId),
     $path === '/api/purchase-orders' && $method === 'GET' => $m->purchaseOrders(),
     $path === '/api/purchase-orders' && $method === 'POST' => (new PurchaseOrderController)->create($body),
     $path === '/api/purchase-orders/receive' && $method === 'POST' => (new PurchaseOrderController)->receive($body),
