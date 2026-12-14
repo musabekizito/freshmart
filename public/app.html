@@ -4,14 +4,14 @@
 <style>
 :root {
   color-scheme: light;
-  --green: #247447;
-  --green-dark: #195d39;
-  --green-soft: #e9f4ec;
-  --canvas: #f5f7f3;
+  --green: #16764a;
+  --green-dark: #105638;
+  --green-soft: #eaf4ee;
+  --canvas: #f4f7f5;
   --surface: #fff;
-  --ink: #1c2a21;
-  --muted: #5f6e64;
-  --line: #e1e8e0;
+  --ink: #17251d;
+  --muted: #68766d;
+  --line: #e3eae4;
   --yellow-soft: #fff4d5;
   --amber: #795500;
   --blue: #315f91;
@@ -22,25 +22,28 @@
   --red-soft: #fff0ee;
   --shadow-sm: 0 2px 8px rgba(31, 48, 37, .045);
   --shadow-md: 0 12px 30px rgba(31, 48, 37, .08);
-  --radius: 14px;
+  --radius: 16px;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: radial-gradient(ellipse at 50% -18%, #e6f1e6 0, transparent 42%), var(--canvas); color: var(--ink); font-size: 15px; line-height: 1.55; }
+body { margin: 0; background: linear-gradient(135deg, #f7faf8 0, var(--canvas) 55%, #edf3ef 100%); color: var(--ink); font-size: 15px; line-height: 1.55; }
 button, input, select { font: inherit; }
 button { cursor: pointer; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .app-shell { min-height: 100vh; }
-.site-header { display: flex; min-height: 76px; align-items: center; justify-content: space-between; gap: 20px; padding: 12px max(20px, calc((100% - 1160px) / 2)); border-bottom: 1px solid rgba(225,232,224,.8); background: rgba(255,255,255,.92); }
+.site-header { display: flex; min-height: 76px; align-items: center; justify-content: space-between; gap: 20px; padding: 12px max(20px, calc((100% - 1160px) / 2)); border-bottom: 1px solid rgba(225,232,224,.85); background: rgba(255,255,255,.94); backdrop-filter: blur(14px); }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
-.brand-mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgba(255,255,255,.25); border-radius: 13px; background: linear-gradient(145deg, #38945d, var(--green-dark)); box-shadow: 0 5px 12px rgba(40,122,75,.22); color: white; font-size: 20px; font-weight: 800; }
+.brand-mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgba(255,255,255,.25); border-radius: 13px; background: linear-gradient(145deg, #2b9a62, var(--green-dark)); box-shadow: 0 7px 16px rgba(22,118,74,.22); color: white; font-size: 20px; font-weight: 800; }
 .brand-name { display: block; font-size: 20px; font-weight: 780; letter-spacing: -.55px; }
 .brand-caption { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; }
 .branch-control { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 13px; font-weight: 700; }
-.branch-control select { min-width: 150px; }
+.branch-control select { min-width: 150px; background: #f9fbf9; }
 #nav { position: sticky; top: 10px; z-index: 10; display: flex; width: min(calc(100% - 36px), 1160px); flex-wrap: wrap; justify-content: center; gap: 5px; overflow-x: visible; margin: 13px auto 0; padding: 7px; border: 1px solid rgba(225,232,224,.95); border-radius: 13px; background: rgba(255,255,255,.99); box-shadow: var(--shadow-sm); scrollbar-width: thin; }
-#nav button { flex: 0 0 auto; padding: 9px 15px; border: 0; border-radius: 9px; background: transparent; color: #5d695f; font-size: 14px; font-weight: 680; white-space: nowrap; }
+#nav button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border: 0; border-radius: 9px; background: transparent; color: #5d695f; font-size: 14px; font-weight: 680; white-space: nowrap; }
 #nav button:hover { background: var(--green-soft); color: var(--green-dark); }
-#nav button.on { background: var(--green); box-shadow: 0 3px 8px rgba(40,122,75,.2); color: white; }
+#nav button.on { background: var(--green); box-shadow: 0 4px 12px rgba(22,118,74,.22); color: white; }
+.nav-brand { display: none; }
+.nav-icon { display: grid; width: 18px; height: 18px; place-items: center; }
+.nav-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 main { width: min(100%, 1200px); margin: 0 auto; padding: 34px 22px 56px; }
 section { display: none; }
 section.on { display: block; }
@@ -115,6 +118,29 @@ button.danger { color: var(--red); }
 .loyalty-note { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
 #toast { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: none; max-width: min(420px, calc(100vw - 32px)); padding: 14px 18px; border: 1px solid rgba(255,255,255,.15); border-radius: 11px; background: #25392c; box-shadow: var(--shadow-md); color: #fff; font-size: 14px; }
 #toast.err { background: var(--red); }
+#dash .g2 { grid-template-columns: 1fr; }
+#dash .g2 .card { grid-column: 1 / -1; }
+.report-controls .row { margin: 0; }
+.report-controls .muted { flex: 1.8; }
+@media (min-width: 761px) {
+  .app-shell { padding-left: 226px; }
+  .site-header { position: fixed; z-index: 20; top: 0; right: 0; left: 226px; height: 76px; justify-content: flex-end; padding: 12px 30px; box-shadow: 0 1px 0 rgba(225,232,224,.65); }
+  .site-header .brand { display: none; }
+  #nav { position: fixed; z-index: 30; top: 12px; bottom: 12px; left: 12px; width: 202px; height: calc(100vh - 24px); flex-direction: column; flex-wrap: nowrap; justify-content: flex-start; gap: 7px; overflow-y: auto; margin: 0; padding: 12px; border: 1px solid rgba(220,229,221,.9); border-radius: 18px; background: rgba(255,255,255,.96); box-shadow: 0 16px 40px rgba(31,48,37,.09); }
+  #nav .nav-brand { display: flex; align-items: center; gap: 10px; margin: 2px 4px 16px; padding: 8px 4px 15px; border-bottom: 1px solid var(--line); }
+  #nav .nav-brand .brand-mark { width: 38px; height: 38px; border-radius: 11px; }
+  #nav .nav-brand strong { display: block; color: var(--ink); font-size: 17px; letter-spacing: -.35px; }
+  #nav .nav-brand small { display: block; margin-top: 1px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .45px; text-transform: uppercase; }
+  #nav button { width: 100%; min-height: 44px; justify-content: flex-start; padding: 10px 12px; border-radius: 10px; text-align: left; }
+  #nav button.on { background: var(--green-soft); box-shadow: none; color: var(--green-dark); }
+  main { width: 100%; max-width: 1240px; padding: 104px 30px 52px; }
+  .page-heading { min-height: 62px; }
+  .page-heading h1 { font-size: 32px; }
+  .card { border-color: rgba(225,232,224,.8); }
+  .kpi { min-height: 132px; }
+  #pos .g2 { align-items: start; }
+  #pos .g2 > .card:last-child { position: sticky; top: 92px; }
+}
 @media (max-width: 760px) {
   .site-header { min-height: 66px; padding: 10px 16px; }
   #nav { width: calc(100% - 24px); flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding-right: 9px; padding-left: 9px; }
@@ -280,8 +306,15 @@ const S={products:[],cart:{},customer:null,customers:[],lines:[],editingProductI
 const API_BASE=new URL('./api/',window.location.href);
 async function api(p,o){const url=new URL(p.replace(/^\/api\//,''),API_BASE);const options=o?{method:o.method||(o.body?'POST':'GET'),...(o.body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)}:{})}:undefined;let r;try{r=await fetch(url,options)}catch(e){throw new Error(`Cannot connect to ${url}. Open FreshMart through Apache/PHP and check the API server.`)}const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
 function toast(m,e){const t=$('toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
-const tabs=[['dash','Dashboard'],['reports','Reports'],['pos','Point of Sale'],['inv','Inventory'],['ord','Supplier Orders'],['cus','Loyalty Customers']];
-$('nav').innerHTML=tabs.map(([k,l])=>`<button type="button" data-k="${k}" onclick="show('${k}')">${l}</button>`).join('');
+const tabs=[
+ ['dash','Dashboard','<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'],
+ ['reports','Reports','<svg viewBox="0 0 24 24"><path d="M4 19V9m5 10V5m6 14v-7m5 7V8"/><path d="M3 19h18"/></svg>'],
+ ['pos','Point of Sale','<svg viewBox="0 0 24 24"><path d="M3 5h2l2.5 10h9.5l2-7H7"/><circle cx="9" cy="19" r="1"/><circle cx="18" cy="19" r="1"/></svg>'],
+ ['inv','Inventory','<svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM8 7V4h8v3"/><path d="M8 12h8M8 16h5"/></svg>'],
+ ['ord','Supplier Orders','<svg viewBox="0 0 24 24"><path d="M3 7h18l-2 12H5zM7 7V4h10v3"/><path d="M8 12h8"/></svg>'],
+ ['cus','Loyalty Customers','<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-4 2.5-6 6-6s5.5 2 6 6"/><circle cx="18" cy="9" r="2"/><path d="M17 14c2.5.2 4 1.7 4.5 4.5"/></svg>']
+];
+$('nav').innerHTML='<div class="nav-brand"><span class="brand-mark">F</span><span><strong>FreshMart</strong><small>Management</small></span></div>'+tabs.map(([k,l,i])=>`<button type="button" data-k="${k}" onclick="show('${k}')"><span class="nav-icon">${i}</span><span>${l}</span></button>`).join('');
 function show(k,refresh=true){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===k));document.querySelectorAll('nav button').forEach(b=>{const active=b.dataset.k===k;b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(refresh){const action={dash:loadDash,reports:loadReports,pos:loadPos,inv:loadProducts,ord:loadOrders,cus:loadCustomers}[k];action().catch(e=>toast(e.message,1))}}
 const br=()=>+$('branch').value;
 async function loadProducts(){S.products=await api('/api/products?branch_id='+br());renderProducts();renderInv();$('o_prod').innerHTML=S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}
