@@ -11,6 +11,7 @@ $m = new ManagementController;
 $products = new ProductController;
 $productId = preg_match('#^/api/products/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $customerId = preg_match('#^/api/customers/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
+$purchaseOrderId = preg_match('#^/api/purchase-orders/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 try {
   $out = match (true) {
     $path === '/health' => ['status' => 'ok'],
@@ -42,6 +43,9 @@ try {
     $customerId !== null && $method === 'DELETE' => (new CustomerController)->delete($customerId),
     $path === '/api/purchase-orders' && $method === 'GET' => $m->purchaseOrders(),
     $path === '/api/purchase-orders' && $method === 'POST' => (new PurchaseOrderController)->create($body),
+    $purchaseOrderId !== null && $method === 'GET' => (new PurchaseOrderController)->show($purchaseOrderId),
+    $purchaseOrderId !== null && $method === 'PUT' => (new PurchaseOrderController)->update($purchaseOrderId, $body),
+    $purchaseOrderId !== null && $method === 'DELETE' => (new PurchaseOrderController)->delete($purchaseOrderId),
     $path === '/api/purchase-orders/receive' && $method === 'POST' => (new PurchaseOrderController)->receive($body),
     default => throw new \OutOfBoundsException('Not found'),
   };
