@@ -1,4 +1,4 @@
-def onMain() { return env.GIT_BRANCH ==~ /(origin\/)?main/ }
+def onMain() { return env.BRANCH_NAME_CI ==~ /(origin\/)?main/ }
 
 pipeline {
   agent any
@@ -11,6 +11,8 @@ pipeline {
   }
 
   environment {
+    // Parameters are empty on the very first run, so fall back to a default
+    IMAGE       = "${params.IMAGE_REPOSITORY ?: 'freshmart/app'}"
     TAG         = "${env.BUILD_NUMBER}"
     COMPOSE     = "docker compose -p freshmart-ci-${env.BUILD_NUMBER} -f docker-compose.yml -f docker-compose.ci.yml"
     DB_PASSWORD = 'ci-only-password'
@@ -26,8 +28,12 @@ pipeline {
   stages {
     stage('Checkout') {
       steps {
-        checkout scm
-        sh 'git log -1 --pretty="commit %h: %s"'
+        script {
+          def scmVars = checkout scm
+          env.GIT_SHA        = scmVars.GIT_COMMIT
+          env.BRANCH_NAME_CI = scmVars.GIT_BRANCH
+        }
+        sh 'echo "branch: $BRANCH_NAME_CI"; git log -1 --pretty="commit %h: %s"'
       }
     }
 
@@ -105,10 +111,11 @@ pipeline {
     stage('Build Image') {
       steps {
         sh '''
+          echo "Building $IMAGE:$TAG from commit $GIT_SHA"
           docker build --target production \
-            --label org.opencontainers.image.revision="$GIT_COMMIT" \
+            --label org.opencontainers.image.revision="$GIT_SHA" \
             --label org.opencontainers.image.version="$TAG" \
-            -t "$IMAGE_REPOSITORY:$TAG" -t "$IMAGE_REPOSITORY:latest" .
+            -t "$IMAGE:$TAG" -t "$IMAGE:latest" .
         '''
       }
     }
@@ -116,8 +123,8 @@ pipeline {
     stage('Smoke Test') {
       steps {
         sh '''
-          docker run --rm "$IMAGE_REPOSITORY:$TAG" php -m | grep -x pdo_pgsql
-          docker run -d --name fm-smoke-$BUILD_NUMBER "$IMAGE_REPOSITORY:$TAG"
+          docker run --rm "$IMAGE:$TAG" php -m | grep -x pdo_pgsql
+          docker run -d --name fm-smoke-$BUILD_NUMBER "$IMAGE:$TAG"
           for i in $(seq 1 15); do
             if docker exec fm-smoke-$BUILD_NUMBER curl -fs http://localhost/health; then
               echo " <- healthy after $((i*2)) seconds"
@@ -142,13 +149,13 @@ pipeline {
                                           usernameVariable: 'REGISTRY_USER',
                                           passwordVariable: 'REGISTRY_PASSWORD')]) {
           sh '''
-            case "$IMAGE_REPOSITORY" in
+            case "$IMAGE" in
               ghcr.io/*) ;;
               *) echo "IMAGE_REPOSITORY must start with ghcr.io/ to publish"; exit 1 ;;
             esac
             echo "$REGISTRY_PASSWORD" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
-            docker push "$IMAGE_REPOSITORY:$TAG"
-            docker push "$IMAGE_REPOSITORY:latest"
+            docker push "$IMAGE:$TAG"
+            docker push "$IMAGE:latest"
             docker logout ghcr.io
           '''
         }
@@ -166,7 +173,7 @@ pipeline {
             helm upgrade --install freshmart helm/freshmart \
               --namespace freshmart --create-namespace \
               --wait --atomic --timeout 5m \
-              --set-string image.repository="$IMAGE_REPOSITORY" \
+              --set-string image.repository="$IMAGE" \
               --set-string image.tag="$TAG" \
               --set-string db.password="$APP_DB_PASSWORD"
           '''
@@ -176,7 +183,7 @@ pipeline {
   }
 
   post {
-    success { echo "Build ${env.BUILD_NUMBER} passed all checks: ${params.IMAGE_REPOSITORY}:${env.TAG}" }
+    success { echo "Build ${env.BUILD_NUMBER} passed all checks: ${env.IMAGE}:${env.TAG}" }
     failure { echo 'Pipeline failed; publish and deploy are skipped unless every check passes.' }
     always  {
       sh '''
