@@ -1,0 +1,6 @@
+services:
+  db:
+    build:
+      context: .
+      dockerfile: Dockerfile.db
+    volumes: !reset []

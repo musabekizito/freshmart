@@ -26,7 +26,7 @@ COPY composer.json composer.lock* ./
 RUN composer install --no-interaction --no-scripts
 COPY . .
 RUN composer dump-autoload && mkdir -p build
-CMD ["vendor/bin/phpunit"]
+CMD ["vendor/bin/phpunit", "--testsuite", "unit"]
 
 # ---- Production image ----
 FROM base AS production

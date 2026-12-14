@@ -47,12 +47,13 @@ pipeline {
       }
     }
 
-    stage('Integration Tests') {
+  stage('Integration Tests') {
       steps {
         sh '''
           mkdir -p build
           $COMPOSE up -d --build --wait db
-          $COMPOSE run -T --build --name fm-it-$BUILD_NUMBER test vendor/bin/phpunit --testsuite integration
+          $COMPOSE run -T --build --name fm-it-$BUILD_NUMBER test \
+            vendor/bin/phpunit --testsuite integration --fail-on-skipped --display-skipped
         '''
       }
       post {
