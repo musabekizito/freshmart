@@ -7,7 +7,9 @@ final class AdminSetupTest extends TestCase {
     $this->assertTrue(Auth::isLocalAddress('127.0.0.1'));
     $this->assertTrue(Auth::isLocalAddress('::1'));
     $this->assertTrue(Auth::isLocalAddress('::ffff:127.0.0.1'));
+    $this->assertTrue(Auth::isLocalAddress('192.168.1.20', '192.168.1.20'));
     $this->assertFalse(Auth::isLocalAddress('192.0.2.10'));
+    $this->assertFalse(Auth::isLocalAddress('192.168.1.21', '192.168.1.20'));
   }
 
   public function testFirstAdminRegistrationIsRestrictedToLocalRequests(): void {

@@ -26,7 +26,12 @@ try {
     exit;
   }
   if ($path === '/api/auth/setup-status' && $method === 'GET') {
-    echo json_encode(['available' => Auth::registrationAvailable($_SERVER['REMOTE_ADDR'] ?? '')]);
+    echo json_encode([
+      'available' => Auth::registrationAvailable(
+        $_SERVER['REMOTE_ADDR'] ?? '',
+        $_SERVER['SERVER_ADDR'] ?? ''
+      ),
+    ]);
     exit;
   }
   if ($path === '/api/auth/login' && $method === 'POST') {
@@ -48,12 +53,13 @@ try {
   }
   if ($path === '/api/auth/register-admin' && $method === 'POST') {
     $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
-    if (!Auth::isLocalAddress($remoteAddress)) {
+    $serverAddress = $_SERVER['SERVER_ADDR'] ?? '';
+    if (!Auth::isLocalAddress($remoteAddress, $serverAddress)) {
       http_response_code(403);
-      echo json_encode(['error' => 'Open FreshMart on this computer using http://localhost/freshmart/public/']);
+      echo json_encode(['error' => 'Docker setup: from the project folder run docker compose exec app php bin/create-admin.php, then sign in here.']);
       exit;
     }
-    if (!Auth::registrationAvailable($remoteAddress)) {
+    if (!Auth::registrationAvailable($remoteAddress, $serverAddress)) {
       http_response_code(403);
       echo json_encode(['error' => 'An admin account already exists. Please sign in.']);
       exit;
@@ -66,7 +72,13 @@ try {
         exit;
       }
     }
-    $user = Auth::registerFirstAdmin($body['full_name'], $body['email'], $body['password'], $remoteAddress);
+    $user = Auth::registerFirstAdmin(
+      $body['full_name'],
+      $body['email'],
+      $body['password'],
+      $remoteAddress,
+      $serverAddress
+    );
     if ($user === null) {
       http_response_code(403);
       echo json_encode(['error' => 'First-admin registration is closed']);

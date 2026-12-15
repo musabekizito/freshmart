@@ -68,15 +68,21 @@ final class Auth {
     session_destroy();
   }
 
-  public static function registrationAvailable(string $remoteAddress): bool {
-    if (!self::isLocalAddress($remoteAddress)) { return false; }
+  public static function registrationAvailable(string $remoteAddress, string $serverAddress = ''): bool {
+    if (!self::isLocalAddress($remoteAddress, $serverAddress)) { return false; }
     $statement = Database::pdo()->prepare("SELECT COUNT(*) FROM users WHERE role = 'admin' AND password_hash <> ?");
     $statement->execute([self::UNCONFIGURED_ADMIN_HASH]);
     return (int)$statement->fetchColumn() === 0;
   }
 
-  public static function registerFirstAdmin(string $fullName, string $email, string $password, string $remoteAddress): ?array {
-    if (!self::isLocalAddress($remoteAddress)) { return null; }
+  public static function registerFirstAdmin(
+    string $fullName,
+    string $email,
+    string $password,
+    string $remoteAddress,
+    string $serverAddress = ''
+  ): ?array {
+    if (!self::isLocalAddress($remoteAddress, $serverAddress)) { return null; }
 
     $fullName = trim($fullName);
     $email = strtolower(trim($email));
@@ -137,13 +143,23 @@ final class Auth {
     return $user;
   }
 
-  public static function isLocalAddress(string $address): bool {
+  public static function isLocalAddress(string $address, string $serverAddress = ''): bool {
     $packedAddress = inet_pton($address);
     if ($packedAddress === false) { return false; }
-    if (strlen($packedAddress) === 4) { return ord($packedAddress[0]) === 127; }
-    if ($packedAddress === inet_pton('::1')) { return true; }
-    return substr($packedAddress, 0, 12) === str_repeat("\0", 10) . "\xff\xff"
-      && ord($packedAddress[12]) === 127;
+    $normalizedAddress = self::normalizeAddress($packedAddress);
+    if (strlen($normalizedAddress) === 4 && ord($normalizedAddress[0]) === 127) { return true; }
+    if (strlen($normalizedAddress) === 16 && $normalizedAddress === inet_pton('::1')) { return true; }
+
+    $normalizedServerAddress = self::normalizeAddress(inet_pton($serverAddress) ?: '');
+    return $normalizedServerAddress !== '' && $normalizedAddress === $normalizedServerAddress;
+  }
+
+  private static function normalizeAddress(string $packedAddress): string {
+    if (strlen($packedAddress) === 16
+      && substr($packedAddress, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+      return substr($packedAddress, 12);
+    }
+    return $packedAddress;
   }
 
   private static function publicUser(array $user): array {
