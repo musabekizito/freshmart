@@ -1,18 +1,80 @@
 <?php
 require __DIR__ . '/../vendor/autoload.php';
 use FreshMart\Database;
+use FreshMart\Auth;
 use FreshMart\Controllers\{ProductController, SaleController, ReportController, CustomerController, PurchaseOrderController, ManagementController};
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if ($path === false) { $path = '/'; }
+$basePath = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
+if ($basePath !== '' && str_starts_with($path, $basePath . '/')) { $path = substr($path, strlen($basePath)); }
+if ($path === $basePath) { $path = '/'; }
 if ($path === '/' || $path === '/pos.html') { header('Content-Type: text/html; charset=utf-8'); readfile(__DIR__ . '/app.html'); exit; }
 header('Content-Type: application/json');
 $method = $_SERVER['REQUEST_METHOD'];
+Auth::startSession();
 $body = json_decode(file_get_contents('php://input'), true) ?? [];
+if (!is_array($body)) { $body = []; }
 $m = new ManagementController;
 $products = new ProductController;
 $productId = preg_match('#^/api/products/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $customerId = preg_match('#^/api/customers/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $purchaseOrderId = preg_match('#^/api/purchase-orders/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 try {
+  if ($path === '/api/auth/session' && $method === 'GET') {
+    $user = Auth::currentAdmin();
+    echo json_encode(['authenticated' => $user !== null, 'user' => $user]);
+    exit;
+  }
+  if ($path === '/api/auth/setup-status' && $method === 'GET') {
+    echo json_encode(['available' => Auth::registrationAvailable()]);
+    exit;
+  }
+  if ($path === '/api/auth/login' && $method === 'POST') {
+    $email = $body['email'] ?? '';
+    $password = $body['password'] ?? '';
+    if (!is_string($email) || !is_string($password) || $email === '' || $password === '') {
+      http_response_code(422);
+      echo json_encode(['error' => 'Email and password are required']);
+      exit;
+    }
+    $user = Auth::login($email, $password);
+    if ($user === null) {
+      http_response_code(401);
+      echo json_encode(['error' => 'Invalid email or password']);
+      exit;
+    }
+    echo json_encode(['authenticated' => true, 'user' => $user]);
+    exit;
+  }
+  if ($path === '/api/auth/register-admin' && $method === 'POST') {
+    $fields = ['full_name', 'email', 'password', 'setup_key'];
+    foreach ($fields as $field) {
+      if (!isset($body[$field]) || !is_string($body[$field])) {
+        http_response_code(422);
+        echo json_encode(['error' => 'All account fields are required']);
+        exit;
+      }
+    }
+    $user = Auth::registerFirstAdmin($body['full_name'], $body['email'], $body['password'], $body['setup_key']);
+    if ($user === null) {
+      http_response_code(403);
+      echo json_encode(['error' => 'First-admin setup is unavailable or the setup key is invalid']);
+      exit;
+    }
+    http_response_code(201);
+    echo json_encode(['authenticated' => true, 'user' => $user]);
+    exit;
+  }
+  if ($path === '/api/auth/logout' && $method === 'POST') {
+    Auth::logout();
+    echo json_encode(['logged_out' => true]);
+    exit;
+  }
+  if ($path !== '/health' && Auth::currentAdmin() === null) {
+    http_response_code(401);
+    echo json_encode(['error' => 'Authentication required']);
+    exit;
+  }
   $out = match (true) {
     $path === '/health' => ['status' => 'ok'],
     $path === '/api/db-check' => [

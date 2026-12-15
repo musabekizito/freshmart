@@ -35,6 +35,7 @@ RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && a2enconf hardening
 COPY --from=vendor /app/vendor ./vendor
 COPY src ./src
+COPY bin ./bin
 COPY public ./public
 RUN chown -R www-data:www-data /var/www/html
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \

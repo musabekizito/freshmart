@@ -30,6 +30,20 @@ body { margin: 0; background: linear-gradient(135deg, #f7faf8 0, var(--canvas) 5
 button, input, select { font: inherit; }
 button { cursor: pointer; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .app-shell { min-height: 100vh; }
+.auth-screen[hidden], .app-shell[hidden] { display: none; }
+.auth-screen { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
+.auth-card { width: min(100%, 430px); padding: 34px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-md); }
+.auth-card h1 { margin: 20px 0 4px; font-size: 26px; letter-spacing: -.5px; }
+.auth-card > p { margin: 0 0 22px; color: var(--muted); }
+.auth-card label { display: block; margin: 14px 0 6px; color: var(--ink); font-size: 13px; font-weight: 700; }
+.auth-card input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #f9fbf9; }
+.auth-card button { width: 100%; margin-top: 20px; }
+.auth-card .auth-link { display: block; width: fit-content; margin: 17px auto 0; color: var(--green); font-size: 14px; font-weight: 700; text-decoration: none; }
+.auth-card .auth-link:hover { text-decoration: underline; }
+.auth-error { min-height: 22px; margin-top: 12px; color: var(--red); font-size: 13px; }
+.header-actions { display: flex; align-items: center; gap: 16px; }
+.admin-identity { color: var(--muted); font-size: 13px; font-weight: 650; }
+.header-actions .s { white-space: nowrap; }
 .site-header { display: flex; min-height: 76px; align-items: center; justify-content: space-between; gap: 20px; padding: 12px max(20px, calc((100% - 1160px) / 2)); border-bottom: 1px solid rgba(225,232,224,.85); background: rgba(255,255,255,.94); backdrop-filter: blur(14px); }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; }
 .brand-mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid rgba(255,255,255,.25); border-radius: 13px; background: linear-gradient(145deg, #2b9a62, var(--green-dark)); box-shadow: 0 7px 16px rgba(22,118,74,.22); color: white; font-size: 20px; font-weight: 800; }
@@ -152,6 +166,7 @@ button.danger { color: var(--red); }
 @media (max-width: 760px) {
   .site-header { min-height: 66px; padding: 10px 16px; }
   .site-header .brand-caption { display: block; }
+  .header-actions { gap: 8px; }
   #nav { width: calc(100% - 24px); flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; padding-right: 9px; padding-left: 9px; }
   #nav button { padding: 9px 12px; font-size: 14px; }
   main { padding: 26px 15px 40px; }
@@ -170,6 +185,7 @@ button.danger { color: var(--red); }
 @media (max-width: 480px) {
   .brand-caption { display: none; }
   .site-header { gap: 10px; padding: 10px 12px; }
+  .admin-identity { display: none; }
   .brand { gap: 7px; }
   .brand-mark { width: 36px; height: 36px; font-size: 18px; }
   .brand-name { font-size: 17px; }
@@ -221,10 +237,42 @@ button.danger { color: var(--red); }
   #reports tr { break-inside: avoid; }
 }
 </style></head><body>
-<div class="app-shell">
+<section id="loginScreen" class="auth-screen" aria-labelledby="loginTitle" hidden>
+ <form id="loginForm" class="auth-card" onsubmit="login(event)">
+  <a class="brand" href="./" aria-label="FreshMart home"><span class="brand-mark">F</span><span><span class="brand-name">FreshMart</span><span class="brand-caption">Supermarket management</span></span></a>
+  <h1 id="loginTitle">Admin sign in</h1>
+  <p>Sign in with your administrator account to continue.</p>
+  <label for="loginEmail">Email address</label>
+  <input id="loginEmail" type="email" name="email" autocomplete="username" maxlength="120" required>
+  <label for="loginPassword">Password</label>
+  <input id="loginPassword" type="password" name="password" autocomplete="current-password" required>
+  <button class="p" id="loginButton" type="submit">Sign in</button>
+  <div id="loginError" class="auth-error" role="alert" aria-live="polite"></div>
+  <a id="createAdminLink" class="auth-link" href="#create-admin" onclick="showSetupForm(event)" hidden>Create the first admin account</a>
+ </form>
+ <form id="adminSetupForm" class="auth-card" onsubmit="createAdmin(event)" hidden>
+  <a class="brand" href="./" aria-label="FreshMart home"><span class="brand-mark">F</span><span><span class="brand-name">FreshMart</span><span class="brand-caption">Supermarket management</span></span></a>
+  <h1>Create admin account</h1>
+  <p>One-time setup. Registration closes after the first admin account is created.</p>
+  <label for="adminSetupName">Full name</label>
+  <input id="adminSetupName" type="text" maxlength="100" autocomplete="name" required>
+  <label for="adminSetupEmail">Email address</label>
+  <input id="adminSetupEmail" type="email" maxlength="120" autocomplete="email" required>
+  <label for="adminSetupPassword">Password</label>
+  <input id="adminSetupPassword" type="password" minlength="12" autocomplete="new-password" required>
+  <label for="adminSetupConfirm">Confirm password</label>
+  <input id="adminSetupConfirm" type="password" minlength="12" autocomplete="new-password" required>
+  <label for="adminSetupKey">One-time setup key</label>
+  <input id="adminSetupKey" type="password" minlength="32" autocomplete="off" required>
+  <button class="p" id="adminSetupButton" type="submit">Create admin account</button>
+  <div id="adminSetupError" class="auth-error" role="alert" aria-live="polite"></div>
+  <a class="auth-link" href="#sign-in" onclick="showLoginForm(event)">Back to sign in</a>
+ </form>
+</section>
+<div id="appShell" class="app-shell" hidden>
  <header class="site-header">
   <a class="brand" href="./" aria-label="FreshMart home"><span class="brand-mark">F</span><span><span class="brand-name">FreshMart</span><span class="brand-caption">Supermarket management</span></span></a>
-  <label class="branch-control">Branch<select id="branch" aria-label="Current branch"></select></label>
+  <div class="header-actions"><span id="adminIdentity" class="admin-identity"></span><label class="branch-control">Branch<select id="branch" aria-label="Current branch"></select></label><button class="s" type="button" onclick="logout()">Sign out</button></div>
  </header>
  <nav id="nav" aria-label="Main navigation"></nav>
  <main>
@@ -315,7 +363,14 @@ button.danger { color: var(--red); }
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),rwf=n=>Number(n||0).toLocaleString()+' RWF';
 const S={products:[],cart:{},customer:null,customers:[],lines:[],editingProductId:null,editingCustomerId:null,editingOrderId:null};
 const API_BASE=new URL('./api/',window.location.href);
-async function api(p,o){const url=new URL(p.replace(/^\/api\//,''),API_BASE);const options=o?{method:o.method||(o.body?'POST':'GET'),...(o.body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)}:{})}:undefined;let r;try{r=await fetch(url,options)}catch(e){throw new Error(`Cannot connect to ${url}. Open FreshMart through Apache/PHP and check the API server.`)}const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
+async function api(p,o){const url=new URL(p.replace(/^\/api\//,''),API_BASE);const options={credentials:'same-origin',...(o?{method:o.method||(o.body?'POST':'GET'),...(o.body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)}:{})}:{})};let r;try{r=await fetch(url,options)}catch(e){throw new Error(`Cannot connect to ${url}. Open FreshMart through Apache/PHP and check the API server.`)}const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
+async function showLogin(message=''){$('appShell').hidden=true;$('loginScreen').hidden=false;$('loginForm').hidden=false;$('adminSetupForm').hidden=true;$('loginError').textContent=message;try{const status=await api('/api/auth/setup-status');$('createAdminLink').hidden=!status.available}catch(e){$('createAdminLink').hidden=true;if(!message)$('loginError').textContent=e.message}}
+function showSetupForm(event){event.preventDefault();$('loginForm').hidden=true;$('adminSetupForm').hidden=false;$('adminSetupError').textContent='';$('adminSetupName').focus()}
+function showLoginForm(event){event.preventDefault();$('adminSetupForm').hidden=true;$('loginForm').hidden=false;$('loginError').textContent=''}
+async function login(event){event.preventDefault();const button=$('loginButton');button.disabled=true;$('loginError').textContent='';try{const result=await api('/api/auth/login',{body:{email:$('loginEmail').value.trim(),password:$('loginPassword').value}});$('loginPassword').value='';await showApp(result.user)}catch(e){$('loginError').textContent=e.message}finally{button.disabled=false}}
+async function createAdmin(event){event.preventDefault();const error=$('adminSetupError'),button=$('adminSetupButton'),password=$('adminSetupPassword').value;if(password!==$('adminSetupConfirm').value){error.textContent='Passwords do not match';return}button.disabled=true;error.textContent='';try{const result=await api('/api/auth/register-admin',{body:{full_name:$('adminSetupName').value.trim(),email:$('adminSetupEmail').value.trim(),password,setup_key:$('adminSetupKey').value}});$('adminSetupPassword').value='';$('adminSetupConfirm').value='';$('adminSetupKey').value='';await showApp(result.user)}catch(e){error.textContent=e.message}finally{button.disabled=false}}
+async function logout(){try{await api('/api/auth/logout',{method:'POST'});$('loginPassword').value='';showLogin('You have signed out.')}catch(e){toast(e.message,1)}}
+async function showApp(user){$('loginScreen').hidden=true;$('appShell').hidden=false;$('adminIdentity').textContent=user.full_name;await initializeApp()}
 function toast(m,e){const t=$('toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
 const tabs=[
  ['dash','Dashboard','<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'],
@@ -374,12 +429,13 @@ async function printReport(){await loadReports();$('printGeneratedAt').textConte
 $('rdate').value=new Date().toISOString().slice(0,10);
 $('branch').onchange=()=>{S.cart={};renderCart();if(!S.editingOrderId)$('po_branch').value=br();document.querySelector('nav .on')&&show(document.querySelector('nav .on').dataset.k)};
 show('dash',false);
-(async()=>{try{const [b,c,s]=await Promise.all([api('/api/branches'),api('/api/categories'),api('/api/suppliers')]);
+async function initializeApp(){try{const [b,c,s]=await Promise.all([api('/api/branches'),api('/api/categories'),api('/api/suppliers')]);
  $('branch').innerHTML=b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
  $('reportBranch').innerHTML='<option value="0">All branches</option>'+b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
  $('po_branch').innerHTML=b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('po_branch').value=$('branch').value;
  $('n_cat').innerHTML='<option value="">No category</option>'+c.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
  $('n_sup').innerHTML='<option value="">No supplier</option>'+s.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
  $('o_sup').innerHTML='<option value="">Select supplier</option>'+s.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
- show('dash')}catch(e){toast('Dashboard data is unavailable: '+e.message,1)}})();
+ show('dash')}catch(e){toast('Dashboard data is unavailable: '+e.message,1)}}
+(async()=>{try{const session=await api('/api/auth/session');if(session.authenticated){await showApp(session.user)}else{showLogin()}}catch(e){showLogin(e.message)}})();
 </script></body></html>

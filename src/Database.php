@@ -10,7 +10,7 @@ final class Database {
       [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
   }
 
-  private static function setting(string $name, string $default): string {
+  public static function setting(string $name, string $default): string {
     $value = getenv($name);
     if ($value !== false && $value !== '') { return $value; }
     static $fileSettings = null;
