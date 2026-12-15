@@ -6,6 +6,8 @@ services:
   app:
     environment:
       APP_DEBUG: 1
+      APP_ENV: development
+      APP_AUTH_DISABLED: 1
     volumes:
       - ./public:/var/www/html/public
       - ./src:/var/www/html/src

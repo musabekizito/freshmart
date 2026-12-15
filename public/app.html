@@ -270,7 +270,7 @@ button.danger { color: var(--red); }
 <div id="appShell" class="app-shell" hidden>
  <header class="site-header">
   <a class="brand" href="./" aria-label="FreshMart home"><span class="brand-mark">F</span><span><span class="brand-name">FreshMart</span><span class="brand-caption">Supermarket management</span></span></a>
-  <div class="header-actions"><span id="adminIdentity" class="admin-identity"></span><label class="branch-control">Branch<select id="branch" aria-label="Current branch"></select></label><button class="s" type="button" onclick="logout()">Sign out</button></div>
+  <div class="header-actions"><span id="adminIdentity" class="admin-identity"></span><label class="branch-control">Branch<select id="branch" aria-label="Current branch"></select></label><button id="signOutButton" class="s" type="button" onclick="logout()">Sign out</button></div>
  </header>
  <nav id="nav" aria-label="Main navigation"></nav>
  <main>
@@ -368,7 +368,7 @@ function showLoginForm(event){event.preventDefault();$('adminSetupForm').hidden=
 async function login(event){event.preventDefault();const button=$('loginButton');button.disabled=true;$('loginError').textContent='';try{const result=await api('/api/auth/login',{body:{email:$('loginEmail').value.trim(),password:$('loginPassword').value}});$('loginPassword').value='';await showApp(result.user)}catch(e){$('loginError').textContent=e.message}finally{button.disabled=false}}
 async function createAdmin(event){event.preventDefault();const error=$('adminSetupError'),button=$('adminSetupButton'),password=$('adminSetupPassword').value;if(password!==$('adminSetupConfirm').value){error.textContent='Passwords do not match';return}button.disabled=true;error.textContent='';try{const result=await api('/api/auth/register-admin',{body:{full_name:$('adminSetupName').value.trim(),email:$('adminSetupEmail').value.trim(),password}});$('adminSetupPassword').value='';$('adminSetupConfirm').value='';await showApp(result.user)}catch(e){error.textContent=e.message}finally{button.disabled=false}}
 async function logout(){try{await api('/api/auth/logout',{method:'POST'});$('loginPassword').value='';showLogin('You have signed out.')}catch(e){toast(e.message,1)}}
-async function showApp(user){$('loginScreen').hidden=true;$('appShell').hidden=false;$('adminIdentity').textContent=user.full_name;await initializeApp()}
+async function showApp(user){$('loginScreen').hidden=true;$('appShell').hidden=false;$('adminIdentity').textContent=user.full_name;$('signOutButton').hidden=user.id===0;await initializeApp()}
 function toast(m,e){const t=$('toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
 const tabs=[
  ['dash','Dashboard','<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'],

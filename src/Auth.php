@@ -4,6 +4,10 @@ namespace FreshMart;
 final class Auth {
   private const UNCONFIGURED_ADMIN_HASH = '$2y$10$replace.with.real.hash.generated.by.password_hash';
 
+  public static function localDevelopmentMode(): bool {
+    return getenv('APP_ENV') === 'development' && getenv('APP_AUTH_DISABLED') === '1';
+  }
+
   public static function startSession(): void {
     if (session_status() === PHP_SESSION_ACTIVE) { return; }
     ini_set('session.use_strict_mode', '1');

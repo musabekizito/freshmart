@@ -3,6 +3,29 @@ use FreshMart\Auth;
 use PHPUnit\Framework\TestCase;
 
 final class AdminSetupTest extends TestCase {
+  public function testLocalDevelopmentModeRequiresBothExplicitFlags(): void {
+    $previousEnvironment = getenv('APP_ENV');
+    $previousAuthFlag = getenv('APP_AUTH_DISABLED');
+
+    try {
+      putenv('APP_ENV=development');
+      putenv('APP_AUTH_DISABLED=1');
+      $this->assertTrue(Auth::localDevelopmentMode());
+
+      putenv('APP_ENV=production');
+      $this->assertFalse(Auth::localDevelopmentMode());
+
+      putenv('APP_ENV=development');
+      putenv('APP_AUTH_DISABLED=0');
+      $this->assertFalse(Auth::localDevelopmentMode());
+    } finally {
+      if ($previousEnvironment === false) { putenv('APP_ENV'); }
+      else { putenv('APP_ENV=' . $previousEnvironment); }
+      if ($previousAuthFlag === false) { putenv('APP_AUTH_DISABLED'); }
+      else { putenv('APP_AUTH_DISABLED=' . $previousAuthFlag); }
+    }
+  }
+
   public function testLocalhostAddressesAreRecognized(): void {
     $this->assertTrue(Auth::isLocalAddress('127.0.0.1'));
     $this->assertTrue(Auth::isLocalAddress('::1'));

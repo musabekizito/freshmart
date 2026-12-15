@@ -21,6 +21,10 @@ $customerId = preg_match('#^/api/customers/(\d+)$#', $path, $mm) ? (int)$mm[1] :
 $purchaseOrderId = preg_match('#^/api/purchase-orders/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 try {
   if ($path === '/api/auth/session' && $method === 'GET') {
+    if (Auth::localDevelopmentMode()) {
+      echo json_encode(['authenticated' => true, 'user' => ['id' => 0, 'full_name' => 'Local Docker']]);
+      exit;
+    }
     $user = Auth::currentAdmin();
     echo json_encode(['authenticated' => $user !== null, 'user' => $user]);
     exit;
@@ -93,7 +97,7 @@ try {
     echo json_encode(['logged_out' => true]);
     exit;
   }
-  if ($path !== '/health' && Auth::currentAdmin() === null) {
+  if (!Auth::localDevelopmentMode() && $path !== '/health' && Auth::currentAdmin() === null) {
     http_response_code(401);
     echo json_encode(['error' => 'Authentication required']);
     exit;

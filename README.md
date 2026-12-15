@@ -1,7 +1,7 @@
 # FreshMart
 
 ## Docker
-Copy `.env.example` to `.env`, set the database credentials, then run `docker compose up -d --build`. Create the first admin from the app container with `docker compose exec app php bin/create-admin.php`; the web signup link is restricted to requests made directly from the server. The terminal utility can also reset an existing admin account.
+Copy `.env.example` to `.env`, set the database credentials, then run `docker compose up -d --build`. The local Docker Compose override opens the dashboard without login and binds it to `127.0.0.1`, so it's available only on this computer. Do not deploy using `docker-compose.override.yml`; use the production configuration and keep admin login enabled. `docker compose exec app php bin/create-admin.php` remains available to create or reset an admin.
 App: http://localhost:8080/ | API: `/api/products`, `/api/products/{id}`, `/api/sales`, `/api/reports/daily` | Tests: `docker compose --profile test run --rm test`
 
 Products can be edited with `PUT /api/products/{id}`. `DELETE /api/products/{id}` archives a product, keeping existing sales and stock history intact.
