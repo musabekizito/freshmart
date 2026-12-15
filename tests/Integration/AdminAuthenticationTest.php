@@ -1,4 +1,3 @@
-```php
 <?php
 
 use FreshMart\Auth;
@@ -157,4 +156,3 @@ final class AdminAuthenticationTest extends TestCase {
     }
   }
 }
-```
