@@ -253,7 +253,7 @@ button.danger { color: var(--red); }
  <form id="adminSetupForm" class="auth-card" onsubmit="createAdmin(event)" hidden>
   <a class="brand" href="./" aria-label="FreshMart home"><span class="brand-mark">F</span><span><span class="brand-name">FreshMart</span><span class="brand-caption">Supermarket management</span></span></a>
   <h1>Create admin account</h1>
-  <p>One-time setup. Registration closes after the first admin account is created.</p>
+  <p>Create the first admin account on the computer running FreshMart.</p>
   <label for="adminSetupName">Full name</label>
   <input id="adminSetupName" type="text" maxlength="100" autocomplete="name" required>
   <label for="adminSetupEmail">Email address</label>
@@ -262,8 +262,6 @@ button.danger { color: var(--red); }
   <input id="adminSetupPassword" type="password" minlength="12" autocomplete="new-password" required>
   <label for="adminSetupConfirm">Confirm password</label>
   <input id="adminSetupConfirm" type="password" minlength="12" autocomplete="new-password" required>
-  <label for="adminSetupKey">One-time setup key</label>
-  <input id="adminSetupKey" type="password" minlength="32" autocomplete="off" required>
   <button class="p" id="adminSetupButton" type="submit">Create admin account</button>
   <div id="adminSetupError" class="auth-error" role="alert" aria-live="polite"></div>
   <a class="auth-link" href="#sign-in" onclick="showLoginForm(event)">Back to sign in</a>
@@ -368,7 +366,7 @@ async function showLogin(message=''){$('appShell').hidden=true;$('loginScreen').
 function showSetupForm(event){event.preventDefault();$('loginForm').hidden=true;$('adminSetupForm').hidden=false;$('adminSetupError').textContent='';$('adminSetupName').focus()}
 function showLoginForm(event){event.preventDefault();$('adminSetupForm').hidden=true;$('loginForm').hidden=false;$('loginError').textContent=''}
 async function login(event){event.preventDefault();const button=$('loginButton');button.disabled=true;$('loginError').textContent='';try{const result=await api('/api/auth/login',{body:{email:$('loginEmail').value.trim(),password:$('loginPassword').value}});$('loginPassword').value='';await showApp(result.user)}catch(e){$('loginError').textContent=e.message}finally{button.disabled=false}}
-async function createAdmin(event){event.preventDefault();const error=$('adminSetupError'),button=$('adminSetupButton'),password=$('adminSetupPassword').value;if(password!==$('adminSetupConfirm').value){error.textContent='Passwords do not match';return}button.disabled=true;error.textContent='';try{const result=await api('/api/auth/register-admin',{body:{full_name:$('adminSetupName').value.trim(),email:$('adminSetupEmail').value.trim(),password,setup_key:$('adminSetupKey').value}});$('adminSetupPassword').value='';$('adminSetupConfirm').value='';$('adminSetupKey').value='';await showApp(result.user)}catch(e){error.textContent=e.message}finally{button.disabled=false}}
+async function createAdmin(event){event.preventDefault();const error=$('adminSetupError'),button=$('adminSetupButton'),password=$('adminSetupPassword').value;if(password!==$('adminSetupConfirm').value){error.textContent='Passwords do not match';return}button.disabled=true;error.textContent='';try{const result=await api('/api/auth/register-admin',{body:{full_name:$('adminSetupName').value.trim(),email:$('adminSetupEmail').value.trim(),password}});$('adminSetupPassword').value='';$('adminSetupConfirm').value='';await showApp(result.user)}catch(e){error.textContent=e.message}finally{button.disabled=false}}
 async function logout(){try{await api('/api/auth/logout',{method:'POST'});$('loginPassword').value='';showLogin('You have signed out.')}catch(e){toast(e.message,1)}}
 async function showApp(user){$('loginScreen').hidden=true;$('appShell').hidden=false;$('adminIdentity').textContent=user.full_name;await initializeApp()}
 function toast(m,e){const t=$('toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';setTimeout(()=>t.style.display='none',3500)}

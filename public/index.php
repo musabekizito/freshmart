@@ -26,7 +26,7 @@ try {
     exit;
   }
   if ($path === '/api/auth/setup-status' && $method === 'GET') {
-    echo json_encode(['available' => Auth::registrationAvailable()]);
+    echo json_encode(['available' => Auth::registrationAvailable($_SERVER['REMOTE_ADDR'] ?? '')]);
     exit;
   }
   if ($path === '/api/auth/login' && $method === 'POST') {
@@ -47,7 +47,18 @@ try {
     exit;
   }
   if ($path === '/api/auth/register-admin' && $method === 'POST') {
-    $fields = ['full_name', 'email', 'password', 'setup_key'];
+    $remoteAddress = $_SERVER['REMOTE_ADDR'] ?? '';
+    if (!Auth::isLocalAddress($remoteAddress)) {
+      http_response_code(403);
+      echo json_encode(['error' => 'Open FreshMart on this computer using http://localhost/freshmart/public/']);
+      exit;
+    }
+    if (!Auth::registrationAvailable($remoteAddress)) {
+      http_response_code(403);
+      echo json_encode(['error' => 'An admin account already exists. Please sign in.']);
+      exit;
+    }
+    $fields = ['full_name', 'email', 'password'];
     foreach ($fields as $field) {
       if (!isset($body[$field]) || !is_string($body[$field])) {
         http_response_code(422);
@@ -55,10 +66,10 @@ try {
         exit;
       }
     }
-    $user = Auth::registerFirstAdmin($body['full_name'], $body['email'], $body['password'], $body['setup_key']);
+    $user = Auth::registerFirstAdmin($body['full_name'], $body['email'], $body['password'], $remoteAddress);
     if ($user === null) {
       http_response_code(403);
-      echo json_encode(['error' => 'First-admin setup is unavailable or the setup key is invalid']);
+      echo json_encode(['error' => 'First-admin registration is closed']);
       exit;
     }
     http_response_code(201);

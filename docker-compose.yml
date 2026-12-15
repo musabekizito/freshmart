@@ -6,7 +6,6 @@ x-app-env: &app-env
   DB_NAME: ${DB_NAME:-freshmart_db}
   DB_USER: ${DB_USER:-freshmart}
   DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the .env file}
-  ADMIN_SETUP_KEY: ${ADMIN_SETUP_KEY:-}
   APP_DEBUG: ${APP_DEBUG:-0}
 
 services:

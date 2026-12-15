@@ -18,7 +18,6 @@ spec:
             - { name: DB_NAME, valueFrom: { secretKeyRef: { name: {{ .Release.Name }}-db, key: DB_NAME } } }
             - { name: DB_USER, valueFrom: { secretKeyRef: { name: {{ .Release.Name }}-db, key: DB_USER } } }
             - { name: DB_PASSWORD, valueFrom: { secretKeyRef: { name: {{ .Release.Name }}-db, key: DB_PASSWORD } } }
-            - { name: ADMIN_SETUP_KEY, valueFrom: { secretKeyRef: { name: {{ .Release.Name }}-db, key: ADMIN_SETUP_KEY } } }
           readinessProbe: { httpGet: { path: /health, port: 80 }, periodSeconds: 5 }
           livenessProbe: { httpGet: { path: /health, port: 80 }, initialDelaySeconds: 10 }
 ---

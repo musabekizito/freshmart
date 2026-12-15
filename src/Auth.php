@@ -68,17 +68,15 @@ final class Auth {
     session_destroy();
   }
 
-  public static function registrationAvailable(): bool {
-    $setupKey = Database::setting('ADMIN_SETUP_KEY', '');
-    if (strlen($setupKey) < 32) { return false; }
+  public static function registrationAvailable(string $remoteAddress): bool {
+    if (!self::isLocalAddress($remoteAddress)) { return false; }
     $statement = Database::pdo()->prepare("SELECT COUNT(*) FROM users WHERE role = 'admin' AND password_hash <> ?");
     $statement->execute([self::UNCONFIGURED_ADMIN_HASH]);
     return (int)$statement->fetchColumn() === 0;
   }
 
-  public static function registerFirstAdmin(string $fullName, string $email, string $password, string $setupKey): ?array {
-    $configuredKey = Database::setting('ADMIN_SETUP_KEY', '');
-    if (strlen($configuredKey) < 32 || !hash_equals($configuredKey, $setupKey)) { return null; }
+  public static function registerFirstAdmin(string $fullName, string $email, string $password, string $remoteAddress): ?array {
+    if (!self::isLocalAddress($remoteAddress)) { return null; }
 
     $fullName = trim($fullName);
     $email = strtolower(trim($email));
@@ -137,6 +135,15 @@ final class Auth {
     session_regenerate_id(true);
     $_SESSION['admin_user_id'] = $user['id'];
     return $user;
+  }
+
+  public static function isLocalAddress(string $address): bool {
+    $packedAddress = inet_pton($address);
+    if ($packedAddress === false) { return false; }
+    if (strlen($packedAddress) === 4) { return ord($packedAddress[0]) === 127; }
+    if ($packedAddress === inet_pton('::1')) { return true; }
+    return substr($packedAddress, 0, 12) === str_repeat("\0", 10) . "\xff\xff"
+      && ord($packedAddress[12]) === 127;
   }
 
   private static function publicUser(array $user): array {

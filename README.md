@@ -1,7 +1,7 @@
 # FreshMart
 
 ## Docker
-Copy `.env.example` to `.env`, set the database credentials, and set `ADMIN_SETUP_KEY` to a private 64-character value generated with `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"`. Run `docker compose up -d --build`, then use the login page's **Create the first admin account** link and enter that key. Registration closes as soon as the first admin is created; remove the key from `.env` afterward. `docker compose exec app php bin/create-admin.php` remains available for terminal-based creation or resetting.
+Copy `.env.example` to `.env`, set the database credentials, then run `docker compose up -d --build`. Create the first admin from the app container with `docker compose exec app php bin/create-admin.php`; the web signup link is restricted to requests made directly from the server. The terminal utility can also reset an existing admin account.
 App: http://localhost:8080/ | API: `/api/products`, `/api/products/{id}`, `/api/sales`, `/api/reports/daily` | Tests: `docker compose --profile test run --rm test`
 
 Products can be edited with `PUT /api/products/{id}`. `DELETE /api/products/{id}` archives a product, keeping existing sales and stock history intact.
@@ -15,13 +15,7 @@ Purchase orders can be viewed and updated with `GET` and `PUT /api/purchase-orde
 ## XAMPP
 Run `composer install`, copy `.env.example` to `.env`, and set `DB_HOST=localhost` plus the database name, user, and password configured in PostgreSQL. Open `http://localhost/freshmart/public/`. The project reads `.env` for local Apache use; the root `.htaccess` blocks web access to that file.
 
-After creating the database schema and seed data, set `ADMIN_SETUP_KEY` in `.env` to a private 64-character value generated with:
-
-```powershell
-php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
-```
-
-Use the login page's **Create the first admin account** link and enter that key. Registration closes after the first admin is created; remove the key from `.env` afterward. For terminal-based creation or resetting, run `php bin/create-admin.php`; its password prompt is hidden. Only active accounts with the `admin` role can sign in, and all application APIs require that administrator session.
+After creating the database schema and seed data, open FreshMart from the server itself at `http://localhost/freshmart/public/` and use the login page's **Create the first admin account** link. Registration is only available to localhost requests and closes after an admin is created. If localhost signup is unavailable (for example, in Docker or Kubernetes), run `php bin/create-admin.php` directly on the app server; its password prompt is hidden. Only active accounts with the `admin` role can sign in, and all application APIs require that administrator session.
 
 If PostgreSQL reports `permission denied for table branches`, connect to `DB_NAME` as the table owner/admin (the current local owner is `postgres`) and grant the app role (the current local role is `freshmart`; replace it if `DB_USER` differs):
 
