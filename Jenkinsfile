@@ -9,19 +9,15 @@ pipeline {
   parameters {
     string(
       name: 'IMAGE_REPOSITORY',
-      defaultValue: 'freshmart/app',
+      defaultValue: 'ghcr.io/musabekizito/freshmart',
       description: 'Image name. For publishing use ghcr.io/<your-github-user>/freshmart'
     )
 
-    booleanParam(
-      name: 'DEPLOY',
-      defaultValue: false,
-      description: 'Publish the image and deploy to Kubernetes (main branch only)'
-    )
+
   }
 
   environment {
-    IMAGE       = "${params.IMAGE_REPOSITORY ?: 'freshmart/app'}"
+    IMAGE       = "${params.IMAGE_REPOSITORY ?: 'ghcr.io/musabekizito/freshmart'}"
     TAG         = "${env.BUILD_NUMBER}"
     COMPOSE     = "docker compose -p freshmart-ci-${env.BUILD_NUMBER} -f docker-compose.yml -f docker-compose.ci.yml"
     DB_PASSWORD = 'ci-only-password'
@@ -250,8 +246,8 @@ pipeline {
 
           helm template freshmart helm/freshmart \
             --namespace freshmart \
-            --set-string db.password=test-password
-
+            --set-string db.password=test-password \
+            --set-string db.adminSetupKey=test-admin-key
           echo "Helm chart validation successful."
         '''
       }
@@ -318,7 +314,7 @@ pipeline {
     stage('Publish Image') {
       when {
         expression {
-          params.DEPLOY && onMain()
+          onMain()
         }
       }
 
@@ -357,7 +353,7 @@ pipeline {
     stage('Deploy') {
       when {
         expression {
-          params.DEPLOY && onMain()
+          onMain()
         }
       }
 
@@ -370,6 +366,15 @@ pipeline {
           string(
             credentialsId: 'freshmart-db-password',
             variable: 'APP_DB_PASSWORD'
+          ),
+          string(
+            credentialsId: 'freshmart-admin-setup-key',
+            variable: 'ADMIN_SETUP_KEY'
+          ),
+          usernamePassword(
+            credentialsId: 'freshmart-registry',
+            usernameVariable: 'REGISTRY_USER',
+            passwordVariable: 'REGISTRY_PASSWORD'
           )
         ]) {
           sh '''
@@ -381,6 +386,15 @@ pipeline {
 
             kubectl get nodes --request-timeout=15s
 
+            echo "Configuring GHCR image pull credentials..."
+
+            kubectl create secret docker-registry freshmart-ghcr \
+              --docker-server=ghcr.io \
+              --docker-username="$REGISTRY_USER" \
+              --docker-password="$REGISTRY_PASSWORD" \
+              --namespace=freshmart \
+              --dry-run=client -o yaml | kubectl apply -f -
+
             echo "Deploying FreshMart to Kubernetes..."
 
             helm upgrade --install freshmart helm/freshmart \
@@ -391,8 +405,8 @@ pipeline {
               --timeout 5m \
               --set-string image.repository="$IMAGE" \
               --set-string image.tag="$TAG" \
-              --set-string db.password="$APP_DB_PASSWORD"
-
+              --set-string db.password="$APP_DB_PASSWORD" \
+              --set-string db.adminSetupKey="$ADMIN_SETUP_KEY"
             echo "Checking deployment status..."
 
             kubectl get pods -n freshmart

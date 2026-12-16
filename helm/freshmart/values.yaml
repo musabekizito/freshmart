@@ -1,4 +1,18 @@
-image: { repository: freshmart/app, tag: "33", pullPolicy: IfNotPresent }
+﻿image:
+  repository: ghcr.io/musabekizito/freshmart
+  tag: "latest"
+  pullPolicy: Always
+  pullSecret: freshmart-ghcr
+
 replicaCount: 2
-service: { type: NodePort, nodePort: 30080 }
-db: { name: freshmart_db, user: freshmart, password: "", storage: 1Gi }
+
+service:
+  type: NodePort
+  nodePort: 30080
+
+db:
+  name: freshmart_db
+  user: freshmart
+  password: ""
+  adminSetupKey: ""
+  storage: 1Gi

@@ -1,0 +1,4 @@
+image: { repository: freshmart/app, tag: "33", pullPolicy: IfNotPresent }
+replicaCount: 2
+service: { type: NodePort, nodePort: 30080 }
+db: { name: freshmart_db, user: freshmart, password: "", storage: 1Gi }

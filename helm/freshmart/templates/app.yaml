@@ -8,6 +8,10 @@ spec:
   template:
     metadata: { labels: { app: {{ .Release.Name }}-app } }
     spec:
+      {{ with .Values.image.pullSecret }}
+      imagePullSecrets:
+        - name: {{ . | quote }}
+      {{ end }}
       containers:
         - name: app
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
