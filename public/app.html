@@ -31,6 +31,7 @@ button, input, select { font: inherit; }
 button { cursor: pointer; transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .app-shell { min-height: 100vh; }
 .auth-screen[hidden], .app-shell[hidden] { display: none; }
+.auth-card .auth-link[hidden], .branch-control[hidden] { display: none; }
 .auth-screen { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
 .auth-card { width: min(100%, 430px); padding: 34px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-md); }
 .auth-card h1 { margin: 20px 0 4px; font-size: 26px; letter-spacing: -.5px; }
@@ -240,8 +241,8 @@ button.danger { color: var(--red); }
 <section id="loginScreen" class="auth-screen" aria-labelledby="loginTitle" hidden>
  <form id="loginForm" class="auth-card" onsubmit="login(event)">
   <a class="brand" href="./" aria-label="FreshMart home"><span class="brand-mark">F</span><span><span class="brand-name">FreshMart</span><span class="brand-caption">Supermarket management</span></span></a>
-  <h1 id="loginTitle">Admin sign in</h1>
-  <p>Sign in with your administrator account to continue.</p>
+  <h1 id="loginTitle">Sign in</h1>
+  <p>Sign in with your FreshMart account to continue.</p>
   <label for="loginEmail">Email address</label>
   <input id="loginEmail" type="email" name="email" autocomplete="username" maxlength="120" required>
   <label for="loginPassword">Password</label>
@@ -277,7 +278,7 @@ button.danger { color: var(--red); }
 <section id="dash">
  <div class="page-heading"><div><div class="eyebrow">OVERVIEW · KIGALI REGION</div><h1>Dashboard</h1><p>Sales, inventory, and branch overview.</p></div><div class="heading-actions"><button class="p" onclick="loadDash()">Refresh</button></div></div>
  <div class="grid g4" id="kpis">
-  <article class="card kpi"><div class="kpi-top"><span>Revenue (all branches)</span></div><b>—</b><small>Choose a date in Reports</small></article>
+  <article class="card kpi"><div class="kpi-top"><span>Revenue</span></div><b>—</b><small>Choose a date in Reports</small></article>
   <article class="card kpi"><div class="kpi-top"><span>Transactions</span></div><b>—</b><small>Waiting for report data</small></article>
   <article class="card kpi"><div class="kpi-top"><span>Average basket</span></div><b>—</b><small>Waiting for report data</small></article>
   <article class="card kpi warning"><div class="kpi-top"><span>Low-stock items</span></div><b>—</b><small>Waiting for report data</small></article>
@@ -354,12 +355,34 @@ button.danger { color: var(--red); }
   <div class="card"><div class="card-head"><div><h3>Customer directory</h3><p class="card-subtitle">Your most recently active rewards members.</p></div></div><div class="table-wrap"><table id="custs"></table></div></div>
  </div>
 </section>
+<section id="users">
+ <div class="page-heading"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h1>User accounts</h1><p>Create staff accounts and assign each one a role and branch.</p></div></div>
+ <div class="grid g2">
+  <div class="card">
+   <div class="card-head"><div><h3>Create an account</h3><p class="card-subtitle">Set a password and share it with the employee securely.</p></div></div>
+   <form id="userForm" onsubmit="createUser(event)">
+    <div class="form-grid">
+     <input id="userName" type="text" maxlength="100" autocomplete="name" placeholder="Full name" aria-label="Full name" required>
+     <input id="userEmail" type="email" maxlength="120" autocomplete="email" placeholder="Email address" aria-label="Email address" required>
+     <select id="userRole" aria-label="Account role" required>
+      <option value="cashier">Cashier</option><option value="storekeeper">Storekeeper</option><option value="manager">Manager</option><option value="admin">Admin</option>
+     </select>
+     <select id="userBranch" aria-label="Assigned branch"></select>
+     <input id="userPassword" type="password" minlength="12" autocomplete="new-password" placeholder="Initial password (12+ characters)" aria-label="Initial password" required>
+    </div>
+    <button class="p" id="userSubmit" type="submit">Create account</button>
+    <div id="userError" class="auth-error" role="alert" aria-live="polite"></div>
+   </form>
+  </div>
+  <div class="card"><div class="card-head"><div><h3>Existing accounts</h3><p class="card-subtitle">Only active accounts can sign in.</p></div></div><div class="table-wrap"><table id="usersTable"></table></div></div>
+ </div>
+</section>
  </main>
  <div id="toast" role="status" aria-live="polite"></div>
 </div>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),rwf=n=>Number(n||0).toLocaleString()+' RWF';
-const S={products:[],cart:{},customer:null,customers:[],lines:[],editingProductId:null,editingCustomerId:null,editingOrderId:null};
+const S={products:[],cart:{},customer:null,customers:[],lines:[],editingProductId:null,editingCustomerId:null,editingOrderId:null,user:null,availableTabs:[]};
 const API_BASE=new URL('./api/',window.location.href);
 async function api(p,o){const url=new URL(p.replace(/^\/api\//,''),API_BASE);const options={credentials:'same-origin',...(o?{method:o.method||(o.body?'POST':'GET'),...(o.body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)}:{})}:{})};let r;try{r=await fetch(url,options)}catch(e){throw new Error(`Cannot connect to ${url}. Open FreshMart through Apache/PHP and check the API server.`)}const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
 async function showLogin(message=''){$('appShell').hidden=true;$('loginScreen').hidden=false;$('loginForm').hidden=false;$('adminSetupForm').hidden=true;$('loginError').textContent=message;try{const status=await api('/api/auth/setup-status');$('createAdminLink').hidden=!status.available}catch(e){$('createAdminLink').hidden=true;if(!message)$('loginError').textContent=e.message}}
@@ -368,7 +391,7 @@ function showLoginForm(event){event.preventDefault();$('adminSetupForm').hidden=
 async function login(event){event.preventDefault();const button=$('loginButton');button.disabled=true;$('loginError').textContent='';try{const result=await api('/api/auth/login',{body:{email:$('loginEmail').value.trim(),password:$('loginPassword').value}});$('loginPassword').value='';await showApp(result.user)}catch(e){$('loginError').textContent=e.message}finally{button.disabled=false}}
 async function createAdmin(event){event.preventDefault();const error=$('adminSetupError'),button=$('adminSetupButton'),password=$('adminSetupPassword').value;if(password!==$('adminSetupConfirm').value){error.textContent='Passwords do not match';return}button.disabled=true;error.textContent='';try{const result=await api('/api/auth/register-admin',{body:{full_name:$('adminSetupName').value.trim(),email:$('adminSetupEmail').value.trim(),password}});$('adminSetupPassword').value='';$('adminSetupConfirm').value='';await showApp(result.user)}catch(e){error.textContent=e.message}finally{button.disabled=false}}
 async function logout(){try{await api('/api/auth/logout',{method:'POST'});$('loginPassword').value='';showLogin('You have signed out.')}catch(e){toast(e.message,1)}}
-async function showApp(user){$('loginScreen').hidden=true;$('appShell').hidden=false;$('adminIdentity').textContent=user.full_name;$('signOutButton').hidden=user.id===0;await initializeApp()}
+async function showApp(user){S.user=user;configureRoleAccess();$('loginScreen').hidden=true;$('appShell').hidden=false;$('adminIdentity').textContent=user.full_name+' · '+user.role;$('signOutButton').hidden=user.id===0;await initializeApp(user.role==='cashier'?'pos':user.role==='storekeeper'?'inv':'dash')}
 function toast(m,e){const t=$('toast');t.textContent=m;t.className=e?'err':'';t.style.display='block';setTimeout(()=>t.style.display='none',3500)}
 const tabs=[
  ['dash','Dashboard','<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'],
@@ -376,10 +399,11 @@ const tabs=[
  ['pos','Point of Sale','<svg viewBox="0 0 24 24"><path d="M3 5h2l2.5 10h9.5l2-7H7"/><circle cx="9" cy="19" r="1"/><circle cx="18" cy="19" r="1"/></svg>'],
  ['inv','Inventory','<svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM8 7V4h8v3"/><path d="M8 12h8M8 16h5"/></svg>'],
  ['ord','Supplier Orders','<svg viewBox="0 0 24 24"><path d="M3 7h18l-2 12H5zM7 7V4h10v3"/><path d="M8 12h8"/></svg>'],
- ['cus','Loyalty Customers','<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-4 2.5-6 6-6s5.5 2 6 6"/><circle cx="18" cy="9" r="2"/><path d="M17 14c2.5.2 4 1.7 4.5 4.5"/></svg>']
+ ['cus','Loyalty Customers','<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-4 2.5-6 6-6s5.5 2 6 6"/><circle cx="18" cy="9" r="2"/><path d="M17 14c2.5.2 4 1.7 4.5 4.5"/></svg>'],
+ ['users','User Accounts','<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-4 2.5-6 6-6s5.5 2 6 6M18 8v6m-3-3h6"/></svg>']
 ];
-$('nav').innerHTML=tabs.map(([k,l,i])=>`<button type="button" data-k="${k}" onclick="show('${k}')"><span class="nav-icon">${i}</span><span>${l}</span></button>`).join('');
-function show(k,refresh=true){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===k));document.querySelectorAll('nav button').forEach(b=>{const active=b.dataset.k===k;b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(refresh){const action={dash:loadDash,reports:loadReports,pos:loadPos,inv:loadProducts,ord:loadOrders,cus:loadCustomers}[k];action().catch(e=>toast(e.message,1))}}
+function configureRoleAccess(){const role=S.user.role;S.availableTabs=role==='admin'?tabs:role==='manager'?tabs.filter(t=>t[0]!=='users'):role==='cashier'?tabs.filter(t=>['pos','cus'].includes(t[0])):tabs.filter(t=>['inv','ord'].includes(t[0]));$('nav').innerHTML=S.availableTabs.map(([k,l,i])=>`<button type="button" data-k="${k}" onclick="show('${k}')"><span class="nav-icon">${i}</span><span>${l}</span></button>`).join('');$('branch').parentElement.hidden=role!=='admin';$('productForm').hidden=role==='storekeeper';$('reportBranch').hidden=role!=='admin';$('userRole').onchange=()=>{const admin=$('userRole').value==='admin';$('userBranch').hidden=admin;$('userBranch').required=!admin};$('userRole').onchange()}
+function show(k,refresh=true){if(!S.availableTabs.some(t=>t[0]===k))return;document.querySelectorAll('#appShell main section').forEach(s=>s.classList.toggle('on',s.id===k));document.querySelectorAll('nav button').forEach(b=>{const active=b.dataset.k===k;b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(refresh){const action={dash:loadDash,reports:loadReports,pos:loadPos,inv:loadProducts,ord:loadOrders,cus:loadCustomers,users:loadUsers}[k];action().catch(e=>toast(e.message,1))}}
 const br=()=>+$('branch').value;
 async function loadProducts(){S.products=await api('/api/products?branch_id='+br());renderProducts();renderInv();$('o_prod').innerHTML=S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}
 function renderProducts(){const q=$('q').value.toLowerCase();$('pgrid').innerHTML=S.products.filter(p=>(p.name+p.sku).toLowerCase().includes(q)).map(p=>`<button type="button" class="prod ${p.stock<1?'out':''}" onclick="add(${p.id})" ${p.stock<1?'disabled':''}><span class="prod-name">${esc(p.name)}</span><span class="prod-price">${rwf(p.unit_price)}</span><small>Stock: ${p.stock}</small></button>`).join('')}
@@ -390,7 +414,7 @@ function renderCart(){let t=0;$('cart').innerHTML='<tr><th>Item</th><th class="n
 function selectSaleCustomer(){const id=$('saleCustomer').value;S.customer=S.customers.find(c=>String(c.id)===id)||null;$('cinfo').textContent=S.customer?`${S.customer.full_name} - ${S.customer.loyalty_points} points`:'Walk-in customer'}
 async function loadPos(){const result=await Promise.all([loadProducts(),api('/api/customers/all')]);S.customers=result[1];const currentId=S.customer?String(S.customer.id):'';$('saleCustomer').innerHTML='<option value="">Walk-in customer</option>'+S.customers.map(c=>`<option value="${c.id}">${esc(c.full_name)} — ${esc(c.phone)}</option>`).join('');$('saleCustomer').value=currentId;if(currentId&&!S.customers.some(c=>String(c.id)===currentId)){S.customer=null;$('cinfo').textContent='Walk-in customer'}}
 async function checkout(){if(!Object.keys(S.cart).length)return toast('Cart is empty',1);try{const r=await api('/api/sales',{body:{branch_id:br(),customer_id:S.customer?.id,payment_method:$('pay').value,items:Object.entries(S.cart).map(([id,q])=>({product_id:+id,quantity:q}))}});toast(`Sale #${r.sale_id} done: ${rwf(r.total)}`+(r.points_earned?` (+${r.points_earned} pts)`:''));S.cart={};S.customer=null;$('saleCustomer').value='';$('cinfo').textContent='Walk-in customer';renderCart();loadProducts()}catch(e){toast(e.message,1)}}
-function renderInv(){const q=$('iq').value.toLowerCase();$('invt').innerHTML='<tr><th>SKU</th><th>Product</th><th class="n">Price</th><th class="n">Stock</th><th>Status</th><th>Actions</th></tr>'+S.products.filter(p=>(p.name+p.sku).toLowerCase().includes(q)).map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td class="n">${rwf(p.unit_price)}</td><td class="n">${p.stock}</td><td><span class="tag ${p.stock<=p.reorder_level?'low':''}">${p.stock<=p.reorder_level?'Reorder':'OK'}</span></td><td class="actions"><button class="s" type="button" onclick="editProduct(${p.id})">Edit</button><button class="s danger" type="button" onclick="archiveProduct(${p.id})">Remove</button></td></tr>`).join('')||'<tr><td class="muted" colspan="6">No products match this search.</td></tr>'}
+function renderInv(){const q=$('iq').value.toLowerCase(),editable=['admin','manager'].includes(S.user?.role),actionHeader=editable?'<th>Actions</th>':'';const rows=S.products.filter(p=>(p.name+p.sku).toLowerCase().includes(q)).map(p=>`<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td class="n">${rwf(p.unit_price)}</td><td class="n">${p.stock}</td><td><span class="tag ${p.stock<=p.reorder_level?'low':''}">${p.stock<=p.reorder_level?'Reorder':'OK'}</span></td>${editable?`<td class="actions"><button class="s" type="button" onclick="editProduct(${p.id})">Edit</button><button class="s danger" type="button" onclick="archiveProduct(${p.id})">Remove</button></td>`:''}</tr>`).join('');$('invt').innerHTML='<tr><th>SKU</th><th>Product</th><th class="n">Price</th><th class="n">Stock</th><th>Status</th>'+actionHeader+'</tr>'+(rows||`<tr><td class="muted" colspan="${editable?6:5}">No products match this search.</td></tr>`)}
 function cancelProductEdit(){S.editingProductId=null;['n_sku','n_name','n_price','n_cost','n_qty'].forEach(id=>$(id).value='');$('productFormTitle').textContent='Add a product';$('productSubmit').textContent='Add product';$('cancelProductEdit').hidden=true;$('openingStockField').hidden=false}
 async function editProduct(id){try{const p=await api('/api/products/'+id);S.editingProductId=id;$('n_sku').value=p.sku;$('n_name').value=p.name;$('n_price').value=p.unit_price;$('n_cost').value=p.cost_price;$('n_cat').value=p.category_id||'';$('n_sup').value=p.supplier_id||'';$('productFormTitle').textContent='Edit product';$('productSubmit').textContent='Save changes';$('cancelProductEdit').hidden=false;$('openingStockField').hidden=true;$('productForm').scrollIntoView({behavior:'smooth',block:'center'});$('n_name').focus()}catch(e){toast(e.message,1)}}
 async function addProduct(){const details={sku:$('n_sku').value.trim(),name:$('n_name').value.trim(),unit_price:$('n_price').value,cost_price:$('n_cost').value,category_id:$('n_cat').value||null,supplier_id:$('n_sup').value||null};try{if(S.editingProductId){await api('/api/products/'+S.editingProductId,{method:'PUT',body:details});toast('Product updated')}else{await api('/api/products',{body:{...details,quantity:$('n_qty').value,branch_id:br()}});toast('Product added')}cancelProductEdit();await loadProducts()}catch(e){toast(e.message,1)}}
@@ -403,7 +427,9 @@ async function placeOrder(){if(!S.lines.length)return toast('Add at least one li
 async function deleteOrder(id){if(!confirm('Delete this purchase order? Received orders are kept for stock history.'))return;try{await api('/api/purchase-orders/'+id,{method:'DELETE'});if(S.editingOrderId===id)cancelOrderEdit();await loadOrders();toast('Purchase order deleted')}catch(e){toast(e.message,1)}}
 async function loadOrders(){await loadProducts();const o=await api('/api/purchase-orders');const rows=o.map(x=>{const editable=x.status==='pending'||x.status==='ordered';const actions=(editable?`<button class="s" type="button" onclick="editOrder(${x.id})">Edit</button>`:'')+(x.status==='ordered'?`<button class="s" type="button" onclick="receive(${x.id})">Receive</button>`:'')+(x.status!=='received'?`<button class="s danger" type="button" onclick="deleteOrder(${x.id})">Delete</button>`:'');return `<tr><td>${x.id}</td><td>${esc(x.branch)}</td><td>${esc(x.supplier)}</td><td class="n">${rwf(x.total)}</td><td><span class="tag ${x.status}">${x.status}</span></td><td class="actions">${actions||'—'}</td></tr>`}).join('');$('orders').innerHTML='<tr><th>#</th><th>Branch</th><th>Supplier</th><th class="n">Total</th><th>Status</th><th>Actions</th></tr>'+(rows||'<tr><td class="muted" colspan="6">No purchase orders yet.</td></tr>')}
 async function receive(id){try{await api('/api/purchase-orders/receive',{body:{id}});toast('Stock received');loadOrders()}catch(e){toast(e.message,1)}}
-async function loadCustomers(){const c=await api('/api/customers/all');$('custs').innerHTML='<tr><th>Name</th><th>Phone</th><th>Email</th><th class="n">Points</th><th>Actions</th></tr>'+c.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.phone)}</td><td>${esc(x.email||'—')}</td><td class="n">${x.loyalty_points}</td><td class="actions"><button class="s" type="button" onclick="editCustomer(${x.id})">Edit</button><button class="s danger" type="button" onclick="deleteCustomer(${x.id})">Delete</button></td></tr>`).join('')||'<tr><td class="muted" colspan="5">No customers registered yet.</td></tr>'}
+async function loadCustomers(){const c=await api('/api/customers/all'),editable=['admin','manager'].includes(S.user?.role);$('customerFormTitle').textContent=editable?'Register a customer':'Add a customer';$('customerSubmit').textContent=editable?'Register customer':'Add customer';$('cancelCustomerEdit').hidden=!editable;$('custs').innerHTML='<tr><th>Name</th><th>Phone</th><th>Email</th><th class="n">Points</th>'+(editable?'<th>Actions</th>':'')+'</tr>'+c.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.phone)}</td><td>${esc(x.email||'—')}</td><td class="n">${x.loyalty_points}</td>${editable?`<td class="actions"><button class="s" type="button" onclick="editCustomer(${x.id})">Edit</button><button class="s danger" type="button" onclick="deleteCustomer(${x.id})">Delete</button></td>`:''}</tr>`).join('')||`<tr><td class="muted" colspan="${editable?5:4}">No customers registered yet.</td></tr>`}
+async function loadUsers(){const users=await api('/api/users');$('usersTable').innerHTML='<tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th></tr>'+(users.map(u=>`<tr><td>${esc(u.full_name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${esc(u.branch||'All branches')}</td><td>${u.is_active?'Active':'Inactive'}</td></tr>`).join('')||'<tr><td class="muted" colspan="5">No accounts found.</td></tr>')}
+async function createUser(event){event.preventDefault();const button=$('userSubmit'),error=$('userError'),role=$('userRole').value;button.disabled=true;error.textContent='';try{await api('/api/users',{body:{full_name:$('userName').value.trim(),email:$('userEmail').value.trim(),password:$('userPassword').value,role,branch_id:role==='admin'?null:$('userBranch').value}});$('userForm').reset();$('userRole').value='cashier';$('userRole').onchange();toast('Account created');await loadUsers()}catch(e){error.textContent=e.message}finally{button.disabled=false}}
 function cancelCustomerEdit(){S.editingCustomerId=null;['c_name','c_phone','c_email'].forEach(i=>$(i).value='');$('customerFormTitle').textContent='Register a customer';$('customerSubmit').textContent='Register customer';$('cancelCustomerEdit').hidden=true}
 async function editCustomer(id){try{const c=await api('/api/customers/'+id);S.editingCustomerId=id;$('c_name').value=c.full_name;$('c_phone').value=c.phone;$('c_email').value=c.email||'';$('customerFormTitle').textContent='Edit customer';$('customerSubmit').textContent='Save customer';$('cancelCustomerEdit').hidden=false;$('customerFormTitle').scrollIntoView({behavior:'smooth',block:'center'});$('c_name').focus()}catch(e){toast(e.message,1)}}
 async function deleteCustomer(id){if(!confirm('Delete this customer? Customers with sales or loyalty history are protected.'))return;try{await api('/api/customers/'+id,{method:'DELETE'});if(S.editingCustomerId===id)cancelCustomerEdit();await loadCustomers();toast('Customer deleted')}catch(e){toast(e.message,1)}}
@@ -411,7 +437,7 @@ async function addCustomer(){const body={full_name:$('c_name').value,phone:$('c_
 async function loadDash(){const d=$('rdate').value,b=br();const [rep,low]=await Promise.all([api('/api/reports/daily?date='+encodeURIComponent(d)),api('/api/inventory/low-stock?branch_id='+b)]);
  const rev=rep.reduce((a,r)=>a+ +r.revenue,0),tx=rep.reduce((a,r)=>a+ +r.transactions,0);
  const metricIcons=['<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M6 4v16M18 4v16M4 17h16"/></svg>','<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-3.2 2.5-5 6-5s5.5 1.8 6 5M17 11h4m-2-2v4"/></svg>','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18 9 12l4 3 7-9M15 6h5v5"/></svg>','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3.5 19h17zM12 9v4m0 3h.01"/></svg>'];
- $('kpis').innerHTML=[['Revenue (all branches)',rwf(rev),'For selected report date'],['Transactions',tx.toLocaleString(),'Completed sales'],['Average basket',rwf(tx?rev/tx:0),'Revenue per sale'],['Low-stock items',low.length,'At selected branch']].map(([l,v,n],i)=>`<article class="card kpi ${i===3&&low.length?'warning':''}"><div class="kpi-top"><span>${l}</span><span class="kpi-icon">${metricIcons[i]}</span></div><b>${v}</b><small>${n}</small></article>`).join('');
+ $('kpis').innerHTML=[[S.user.role==='admin'?'Revenue (all branches)':'Revenue (assigned branch)',rwf(rev),'For selected report date'],['Transactions',tx.toLocaleString(),'Completed sales'],['Average basket',rwf(tx?rev/tx:0),'Revenue per sale'],['Low-stock items',low.length,'At selected branch']].map(([l,v,n],i)=>`<article class="card kpi ${i===3&&low.length?'warning':''}"><div class="kpi-top"><span>${l}</span><span class="kpi-icon">${metricIcons[i]}</span></div><b>${v}</b><small>${n}</small></article>`).join('');
  $('low').innerHTML='<tr><th>Product</th><th class="n">Stock</th><th class="n">Reorder at</th></tr>'+(low.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.quantity}</td><td class="n">${r.reorder_level}</td></tr>`).join('')||'<tr><td colspan="3" class="muted">All stock levels OK</td></tr>')}
 async function loadReports(){const d=$('rdate').value,b=Number($('reportBranch').value||0);const [rep,top,rec]=await Promise.all([api(`/api/reports/daily?date=${encodeURIComponent(d)}&branch_id=${b}`),api(`/api/reports/top-products?date=${encodeURIComponent(d)}&branch_id=${b}`),api('/api/sales/recent?branch_id='+b)]);
  const rev=rep.reduce((a,r)=>a+ +r.revenue,0),tx=rep.reduce((a,r)=>a+ +r.transactions,0);
@@ -427,13 +453,15 @@ async function printReport(){await loadReports();$('printGeneratedAt').textConte
 $('rdate').value=new Date().toISOString().slice(0,10);
 $('branch').onchange=()=>{S.cart={};renderCart();if(!S.editingOrderId)$('po_branch').value=br();document.querySelector('nav .on')&&show(document.querySelector('nav .on').dataset.k)};
 show('dash',false);
-async function initializeApp(){try{const [b,c,s]=await Promise.all([api('/api/branches'),api('/api/categories'),api('/api/suppliers')]);
- $('branch').innerHTML=b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
- $('reportBranch').innerHTML='<option value="0">All branches</option>'+b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
- $('po_branch').innerHTML=b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('po_branch').value=$('branch').value;
+async function initializeApp(startTab){try{const [b,c,s]=await Promise.all([api('/api/branches'),api('/api/categories'),api('/api/suppliers')]);
+ const branchOptions=b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+ $('branch').innerHTML=branchOptions;$('branch').value=S.user.branch_id||b[0]?.id||'';
+ $('reportBranch').innerHTML=(S.user.role==='admin'?'<option value="0">All branches</option>':'')+branchOptions;$('reportBranch').value=S.user.role==='admin'?'0':String(S.user.branch_id);
+ $('po_branch').innerHTML=branchOptions;$('po_branch').value=S.user.branch_id||$('branch').value;
+ $('userBranch').innerHTML=branchOptions;
  $('n_cat').innerHTML='<option value="">No category</option>'+c.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
  $('n_sup').innerHTML='<option value="">No supplier</option>'+s.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
  $('o_sup').innerHTML='<option value="">Select supplier</option>'+s.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
- show('dash')}catch(e){toast('Dashboard data is unavailable: '+e.message,1)}}
+ $('userBranch').value=b[0]?.id||'';show(startTab)}catch(e){toast('Dashboard data is unavailable: '+e.message,1)}}
 (async()=>{try{const session=await api('/api/auth/session');if(session.authenticated){await showApp(session.user)}else{showLogin()}}catch(e){showLogin(e.message)}})();
 </script></body></html>

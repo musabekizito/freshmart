@@ -22,10 +22,10 @@ $purchaseOrderId = preg_match('#^/api/purchase-orders/(\d+)$#', $path, $mm) ? (i
 try {
   if ($path === '/api/auth/session' && $method === 'GET') {
     if (Auth::localDevelopmentMode()) {
-      echo json_encode(['authenticated' => true, 'user' => ['id' => 0, 'full_name' => 'Local Docker']]);
+      echo json_encode(['authenticated' => true, 'user' => ['id' => 0, 'full_name' => 'Local Docker', 'role' => 'admin', 'branch_id' => null]]);
       exit;
     }
-    $user = Auth::currentAdmin();
+    $user = Auth::currentUser();
     echo json_encode(['authenticated' => $user !== null, 'user' => $user]);
     exit;
   }
@@ -97,10 +97,36 @@ try {
     echo json_encode(['logged_out' => true]);
     exit;
   }
-  if (!Auth::localDevelopmentMode() && $path !== '/health' && Auth::currentAdmin() === null) {
-    http_response_code(401);
-    echo json_encode(['error' => 'Authentication required']);
-    exit;
+  $localDevelopment = Auth::localDevelopmentMode();
+  $user = $localDevelopment
+    ? ['id' => 0, 'full_name' => 'Local Docker', 'email' => '', 'role' => 'admin', 'branch_id' => null]
+    : ($path === '/health' ? null : Auth::currentUser());
+  if (!$localDevelopment && $path !== '/health') {
+    if ($user === null) {
+      http_response_code(401);
+      echo json_encode(['error' => 'Authentication required']);
+      exit;
+    }
+    if (!Auth::canAccess($user['role'], $path, $method)) {
+      http_response_code(403);
+      echo json_encode(['error' => 'Your account does not have permission to access this feature']);
+      exit;
+    }
+  }
+  $scopeBranchId = $user !== null && $user['role'] !== 'admin' ? (int)$user['branch_id'] : null;
+  if ($scopeBranchId !== null) {
+    if (in_array($path, ['/api/products', '/api/inventory/low-stock', '/api/reports/daily', '/api/reports/top-products', '/api/sales/recent'], true)) {
+      $_GET['branch_id'] = $scopeBranchId;
+    }
+    if ($path === '/api/sales' && $method === 'POST') {
+      $body['branch_id'] = $scopeBranchId;
+    }
+    if ($path === '/api/purchase-orders' && in_array($method, ['POST', 'PUT'], true)) {
+      $body['branch_id'] = $scopeBranchId;
+    }
+  }
+  if ($path === '/api/sales' && $method === 'POST') {
+    $body['cashier_id'] = $user !== null && $user['id'] > 0 ? $user['id'] : null;
   }
   $out = match (true) {
     $path === '/health' => ['status' => 'ok'],
@@ -111,9 +137,17 @@ try {
       'sales'    => (int)Database::pdo()->query('SELECT COUNT(*) FROM sales')->fetchColumn(),
       'customers'=> (int)Database::pdo()->query('SELECT COUNT(*) FROM customers')->fetchColumn(),
     ],
-    $path === '/api/branches' => $m->branches(),
+    $path === '/api/branches' => $m->branches($scopeBranchId),
     $path === '/api/categories' => $m->categories(),
     $path === '/api/suppliers' => $m->suppliers(),
+    $path === '/api/users' && $method === 'GET' => Auth::users(),
+    $path === '/api/users' && $method === 'POST' => Auth::createUser(
+      is_string($body['full_name'] ?? null) ? $body['full_name'] : '',
+      is_string($body['email'] ?? null) ? $body['email'] : '',
+      is_string($body['password'] ?? null) ? $body['password'] : '',
+      is_string($body['role'] ?? null) ? $body['role'] : '',
+      $body['branch_id'] ?? null
+    ),
     $path === '/api/products' && $method === 'GET' => $products->index($_GET),
     $path === '/api/products' && $method === 'POST' => $m->createProduct($body),
     $productId !== null && $method === 'GET' => $products->show($productId),
@@ -130,14 +164,15 @@ try {
     $customerId !== null && $method === 'GET' => (new CustomerController)->show($customerId),
     $customerId !== null && $method === 'PUT' => (new CustomerController)->update($customerId, $body),
     $customerId !== null && $method === 'DELETE' => (new CustomerController)->delete($customerId),
-    $path === '/api/purchase-orders' && $method === 'GET' => $m->purchaseOrders(),
+    $path === '/api/purchase-orders' && $method === 'GET' => $m->purchaseOrders($scopeBranchId),
     $path === '/api/purchase-orders' && $method === 'POST' => (new PurchaseOrderController)->create($body),
-    $purchaseOrderId !== null && $method === 'GET' => (new PurchaseOrderController)->show($purchaseOrderId),
-    $purchaseOrderId !== null && $method === 'PUT' => (new PurchaseOrderController)->update($purchaseOrderId, $body),
-    $purchaseOrderId !== null && $method === 'DELETE' => (new PurchaseOrderController)->delete($purchaseOrderId),
-    $path === '/api/purchase-orders/receive' && $method === 'POST' => (new PurchaseOrderController)->receive($body),
+    $purchaseOrderId !== null && $method === 'GET' => (new PurchaseOrderController)->show($purchaseOrderId, $scopeBranchId),
+    $purchaseOrderId !== null && $method === 'PUT' => (new PurchaseOrderController)->update($purchaseOrderId, $body, $scopeBranchId),
+    $purchaseOrderId !== null && $method === 'DELETE' => (new PurchaseOrderController)->delete($purchaseOrderId, $scopeBranchId),
+    $path === '/api/purchase-orders/receive' && $method === 'POST' => (new PurchaseOrderController)->receive($body, $scopeBranchId),
     default => throw new \OutOfBoundsException('Not found'),
   };
+  if ($path === '/api/users' && $method === 'POST') { http_response_code(201); }
   echo json_encode($out);
 } catch (\OutOfBoundsException $e) { http_response_code(404); echo json_encode(['error' => $e->getMessage()]);
 } catch (\InvalidArgumentException|\DomainException $e) { http_response_code(422); echo json_encode(['error' => $e->getMessage()]);

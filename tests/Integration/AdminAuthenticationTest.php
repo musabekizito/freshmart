@@ -15,34 +15,39 @@ final class AdminAuthenticationTest extends TestCase {
     }
   }
 
-  public function testOnlyActiveAdminsCanAuthenticate(): void {
+  public function testActiveAdminsAndBranchAssignedStaffCanAuthenticate(): void {
     Auth::startSession();
-    unset($_SESSION['admin_user_id']);
+    unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
 
     $suffix = bin2hex(random_bytes(6));
     $adminEmail = "admin-{$suffix}@example.test";
     $inactiveEmail = "inactive-{$suffix}@example.test";
     $cashierEmail = "cashier-{$suffix}@example.test";
     $hash = password_hash('correct horse battery staple', PASSWORD_DEFAULT);
+    $branchId = (int) $this->pdo->query('SELECT id FROM branches ORDER BY id LIMIT 1')->fetchColumn();
+    if ($branchId < 1) {
+      $this->markTestSkipped('No branch is available for staff accounts');
+    }
 
     try {
       $insert = $this->pdo->prepare(
-        'INSERT INTO users (full_name, email, password_hash, role, is_active)
-         VALUES (?, ?, ?, ?, ?)'
+        'INSERT INTO users (branch_id, full_name, email, password_hash, role, is_active)
+         VALUES (?, ?, ?, ?, ?, ?)'
       );
 
       $records = [
-        ['Test admin', $adminEmail, $hash, 'admin', true],
-        ['Inactive admin', $inactiveEmail, $hash, 'admin', false],
-        ['Cashier', $cashierEmail, $hash, 'cashier', true],
+        [null, 'Test admin', $adminEmail, $hash, 'admin', true],
+        [null, 'Inactive admin', $inactiveEmail, $hash, 'admin', false],
+        [$branchId, 'Cashier', $cashierEmail, $hash, 'cashier', true],
       ];
 
       foreach ($records as $record) {
-        $insert->bindValue(1, $record[0], PDO::PARAM_STR);
+        $insert->bindValue(1, $record[0], $record[0] === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $insert->bindValue(2, $record[1], PDO::PARAM_STR);
         $insert->bindValue(3, $record[2], PDO::PARAM_STR);
         $insert->bindValue(4, $record[3], PDO::PARAM_STR);
-        $insert->bindValue(5, $record[4], PDO::PARAM_BOOL);
+        $insert->bindValue(5, $record[4], PDO::PARAM_STR);
+        $insert->bindValue(6, $record[5], PDO::PARAM_BOOL);
         $insert->execute();
       }
 
@@ -64,12 +69,13 @@ final class AdminAuthenticationTest extends TestCase {
         Auth::login($inactiveEmail, 'correct horse battery staple')
       );
 
-      $this->assertNull(
-        Auth::login($cashierEmail, 'correct horse battery staple')
-      );
+      $cashier = Auth::login($cashierEmail, 'correct horse battery staple');
+      $this->assertSame('cashier', $cashier['role']);
+      $this->assertSame($branchId, $cashier['branch_id']);
+      $this->assertNull(Auth::currentAdmin());
 
     } finally {
-      unset($_SESSION['admin_user_id']);
+      unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
 
       $this->pdo->prepare(
         'DELETE FROM users WHERE email IN (?, ?, ?)'
@@ -81,9 +87,37 @@ final class AdminAuthenticationTest extends TestCase {
     }
   }
 
+  public function testAdministratorCanCreateStaffAccountsThatCanSignIn(): void {
+    Auth::startSession();
+    unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
+    $branchId = (int) $this->pdo->query('SELECT id FROM branches ORDER BY id LIMIT 1')->fetchColumn();
+    if ($branchId < 1) {
+      $this->markTestSkipped('No branch is available for staff accounts');
+    }
+    $email = 'staff-' . bin2hex(random_bytes(6)) . '@example.test';
+    $userId = null;
+
+    try {
+      $created = Auth::createUser('Test Cashier', $email, 'correct horse battery staple', 'cashier', $branchId);
+      $userId = $created['id'];
+      $this->assertSame($branchId, $created['branch_id']);
+      $this->assertSame('cashier', $created['role']);
+
+      $signedIn = Auth::login(strtoupper($email), 'correct horse battery staple');
+      $this->assertSame($created['id'], $signedIn['id']);
+      $this->assertSame('Test Cashier', Auth::currentUser()['full_name']);
+      $this->assertContains($email, array_column(Auth::users(), 'email'));
+    } finally {
+      if ($userId !== null) {
+        $this->pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
+      }
+      unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
+    }
+  }
+
   public function testFirstAdminSetupReplacesTheLegacySeedAndCloses(): void {
     Auth::startSession();
-    unset($_SESSION['admin_user_id']);
+    unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
 
     $email = 'bootstrap-' . bin2hex(random_bytes(6)) . '@example.test';
     $adminId = null;
@@ -152,7 +186,7 @@ final class AdminAuthenticationTest extends TestCase {
         )->execute([$adminId]);
       }
 
-      unset($_SESSION['admin_user_id']);
+      unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
     }
   }
 }

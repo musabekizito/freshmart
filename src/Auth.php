@@ -23,16 +23,16 @@ final class Auth {
 
   public static function login(string $email, string $password): ?array {
     $statement = Database::pdo()->prepare(
-      'SELECT id, full_name, email, password_hash, role FROM users WHERE LOWER(email) = LOWER(?) AND is_active = TRUE LIMIT 1'
+      'SELECT id, full_name, email, password_hash, role, branch_id FROM users WHERE LOWER(email) = LOWER(?) AND is_active = TRUE LIMIT 1'
     );
     $statement->execute([trim($email)]);
     $user = $statement->fetch();
-    if (!$user || $user['role'] !== 'admin' || !password_verify($password, $user['password_hash'])) {
+    if (!$user || ($user['role'] !== 'admin' && $user['branch_id'] === null) || !password_verify($password, $user['password_hash'])) {
       return null;
     }
 
     session_regenerate_id(true);
-    $_SESSION['admin_user_id'] = (int)$user['id'];
+    $_SESSION['user_id'] = (int)$user['id'];
     if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
       Database::pdo()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
         ->execute([password_hash($password, PASSWORD_DEFAULT), $user['id']]);
@@ -40,20 +40,115 @@ final class Auth {
     return self::publicUser($user);
   }
 
-  public static function currentAdmin(): ?array {
-    $userId = $_SESSION['admin_user_id'] ?? null;
+  public static function currentUser(): ?array {
+    $userId = $_SESSION['user_id'] ?? $_SESSION['admin_user_id'] ?? null;
     if (!is_int($userId) || $userId < 1) { return null; }
 
     $statement = Database::pdo()->prepare(
-      "SELECT id, full_name, email FROM users WHERE id = ? AND role = 'admin' AND is_active = TRUE"
+      'SELECT id, full_name, email, role, branch_id FROM users WHERE id = ? AND is_active = TRUE'
     );
     $statement->execute([$userId]);
     $user = $statement->fetch();
-    if (!$user) {
-      unset($_SESSION['admin_user_id']);
+    if (!$user || ($user['role'] !== 'admin' && $user['branch_id'] === null)) {
+      unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
       return null;
     }
-    return ['id' => (int)$user['id'], 'full_name' => $user['full_name'], 'email' => $user['email']];
+    $_SESSION['user_id'] = (int)$user['id'];
+    unset($_SESSION['admin_user_id']);
+    return self::publicUser($user);
+  }
+
+  public static function currentAdmin(): ?array {
+    $user = self::currentUser();
+    if ($user === null || $user['role'] !== 'admin') { return null; }
+    return ['id' => $user['id'], 'full_name' => $user['full_name'], 'email' => $user['email']];
+  }
+
+  public static function createUser(
+    string $fullName,
+    string $email,
+    string $password,
+    string $role,
+    mixed $branchId
+  ): array {
+    $fullName = trim($fullName);
+    $email = strtolower(trim($email));
+    if ($fullName === '' || strlen($fullName) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 120 || strlen($password) < 12) {
+      throw new \InvalidArgumentException('Enter a valid name and email, and a password of at least 12 characters');
+    }
+    if (!in_array($role, ['admin', 'manager', 'cashier', 'storekeeper'], true)) {
+      throw new \InvalidArgumentException('Select a valid account role');
+    }
+
+    if ($role === 'admin') {
+      $branchId = null;
+    } else {
+      $branchId = filter_var($branchId, FILTER_VALIDATE_INT);
+      if ($branchId === false || $branchId < 1) {
+        throw new \InvalidArgumentException('Select a branch for this account');
+      }
+      $branchCheck = Database::pdo()->prepare('SELECT 1 FROM branches WHERE id = ?');
+      $branchCheck->execute([$branchId]);
+      if (!$branchCheck->fetchColumn()) {
+        throw new \InvalidArgumentException('Select an existing branch');
+      }
+    }
+
+    $emailCheck = Database::pdo()->prepare('SELECT 1 FROM users WHERE LOWER(email) = LOWER(?)');
+    $emailCheck->execute([$email]);
+    if ($emailCheck->fetchColumn()) {
+      throw new \InvalidArgumentException('That email address is already in use');
+    }
+
+    $statement = Database::pdo()->prepare(
+      'INSERT INTO users (branch_id, full_name, email, password_hash, role, is_active)
+       VALUES (?, ?, ?, ?, ?, TRUE) RETURNING id, full_name, email, role, branch_id'
+    );
+    try {
+      $statement->execute([
+        $branchId,
+        $fullName,
+        $email,
+        password_hash($password, PASSWORD_DEFAULT),
+        $role,
+      ]);
+    } catch (\PDOException $e) {
+      if ($e->getCode() === '23505') {
+        throw new \InvalidArgumentException('That email address is already in use');
+      }
+      throw $e;
+    }
+    return self::publicUser($statement->fetch());
+  }
+
+  public static function users(): array {
+    return Database::pdo()->query(
+      'SELECT u.id, u.branch_id, b.name AS branch, u.full_name, u.email, u.role, u.is_active, u.created_at
+       FROM users u LEFT JOIN branches b ON b.id = u.branch_id ORDER BY u.id'
+    )->fetchAll();
+  }
+
+  public static function canAccess(string $role, string $path, string $method): bool {
+    if ($role === 'admin') { return true; }
+    if ($path === '/api/users' || $path === '/api/db-check') { return false; }
+    if ($role === 'manager') { return true; }
+
+    $method = strtoupper($method);
+    if ($method === 'GET' && in_array($path, ['/api/branches', '/api/categories', '/api/suppliers', '/api/products', '/api/inventory/low-stock'], true)) {
+      return true;
+    }
+    if ($method === 'GET' && preg_match('#^/api/products/\d+$#', $path)) { return true; }
+
+    if ($role === 'cashier') {
+      return ($method === 'POST' && ($path === '/api/sales' || $path === '/api/customers'))
+        || ($method === 'GET' && in_array($path, ['/api/customers', '/api/customers/all'], true));
+    }
+    if ($role === 'storekeeper') {
+      return ($path === '/api/purchase-orders' && in_array($method, ['GET', 'POST'], true))
+        || (preg_match('#^/api/purchase-orders/\d+$#', $path) && in_array($method, ['GET', 'PUT', 'DELETE'], true))
+        || ($path === '/api/purchase-orders/receive' && $method === 'POST');
+    }
+    return false;
   }
 
   public static function logout(): void {
@@ -135,7 +230,7 @@ final class Auth {
         $update->execute([$fullName, $email, $passwordHash, $placeholderId]);
         $userId = (int)$update->fetchColumn();
       }
-      $user = ['id' => $userId, 'full_name' => $fullName, 'email' => $email];
+      $user = ['id' => $userId, 'full_name' => $fullName, 'email' => $email, 'role' => 'admin', 'branch_id' => null];
       $pdo->commit();
     } catch (\Throwable $e) {
       if ($pdo->inTransaction()) { $pdo->rollBack(); }
@@ -143,7 +238,7 @@ final class Auth {
     }
 
     session_regenerate_id(true);
-    $_SESSION['admin_user_id'] = $user['id'];
+    $_SESSION['user_id'] = $user['id'];
     return $user;
   }
 
@@ -167,6 +262,12 @@ final class Auth {
   }
 
   private static function publicUser(array $user): array {
-    return ['id' => (int)$user['id'], 'full_name' => $user['full_name'], 'email' => $user['email']];
+    return [
+      'id' => (int)$user['id'],
+      'full_name' => $user['full_name'],
+      'email' => $user['email'],
+      'role' => $user['role'],
+      'branch_id' => $user['branch_id'] === null ? null : (int)$user['branch_id'],
+    ];
   }
 }

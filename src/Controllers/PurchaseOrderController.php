@@ -2,10 +2,13 @@
 namespace FreshMart\Controllers;
 use FreshMart\Database;
 final class PurchaseOrderController {
-  public function show(int $id): array {
+  public function show(int $id, ?int $branchId = null): array {
     $pdo = Database::pdo();
-    $st = $pdo->prepare('SELECT id,branch_id,supplier_id,status FROM purchase_orders WHERE id=?');
-    $st->execute([$id]);
+    $sql = 'SELECT id,branch_id,supplier_id,status FROM purchase_orders WHERE id=?';
+    $params = [$id];
+    if ($branchId !== null) { $sql .= ' AND branch_id=?'; $params[] = $branchId; }
+    $st = $pdo->prepare($sql);
+    $st->execute($params);
     $order = $st->fetch();
     if (!$order) { throw new \OutOfBoundsException('Purchase order not found'); }
     $items = $pdo->prepare('SELECT poi.product_id,p.name,poi.quantity,poi.unit_cost FROM purchase_order_items poi
@@ -28,24 +31,28 @@ final class PurchaseOrderController {
       throw $e;
     } catch (\Throwable $e) { $pdo->rollBack(); throw $e; }
   }
-  public function update(int $id, array $d): array {
-    [$branchId, $supplierId, $items] = $this->validatedOrder($d);
+  public function update(int $id, array $d, ?int $branchId = null): array {
+    [$orderBranchId, $supplierId, $items] = $this->validatedOrder($d);
     $requestedStatus = $d['status'] ?? null;
     if ($requestedStatus !== null && !in_array($requestedStatus, ['pending', 'ordered', 'cancelled'], true)) {
       throw new \InvalidArgumentException('Status must be pending, ordered, or cancelled; use receive to mark an order received');
     }
     $pdo = Database::pdo(); $pdo->beginTransaction();
     try {
-      $st = $pdo->prepare('SELECT status FROM purchase_orders WHERE id=? FOR UPDATE');
+      $sql = 'SELECT branch_id,status FROM purchase_orders WHERE id=? FOR UPDATE';
+      $st = $pdo->prepare($sql);
       $st->execute([$id]);
-      $status = $st->fetchColumn();
-      if ($status === false) { throw new \OutOfBoundsException('Purchase order not found'); }
+      $order = $st->fetch();
+      if (!$order || ($branchId !== null && (int)$order['branch_id'] !== $branchId)) {
+        throw new \OutOfBoundsException('Purchase order not found');
+      }
+      $status = $order['status'];
       if (!in_array($status, ['pending', 'ordered'], true)) {
         throw new \DomainException('Only pending or ordered purchase orders can be edited');
       }
       $newStatus = $requestedStatus ?? $status;
       $pdo->prepare('UPDATE purchase_orders SET branch_id=?,supplier_id=?,status=? WHERE id=?')
-        ->execute([$branchId, $supplierId, $newStatus, $id]);
+        ->execute([$orderBranchId, $supplierId, $newStatus, $id]);
       $pdo->prepare('DELETE FROM purchase_order_items WHERE purchase_order_id=?')->execute([$id]);
       $this->saveItems($pdo, $id, $items);
       $pdo->commit();
@@ -56,24 +63,31 @@ final class PurchaseOrderController {
       throw $e;
     } catch (\Throwable $e) { $pdo->rollBack(); throw $e; }
   }
-  public function delete(int $id): array {
+  public function delete(int $id, ?int $branchId = null): array {
     $pdo = Database::pdo(); $pdo->beginTransaction();
     try {
-      $st = $pdo->prepare('SELECT status FROM purchase_orders WHERE id=? FOR UPDATE');
+      $st = $pdo->prepare('SELECT branch_id,status FROM purchase_orders WHERE id=? FOR UPDATE');
       $st->execute([$id]);
-      $status = $st->fetchColumn();
-      if ($status === false) { throw new \OutOfBoundsException('Purchase order not found'); }
+      $order = $st->fetch();
+      if (!$order || ($branchId !== null && (int)$order['branch_id'] !== $branchId)) {
+        throw new \OutOfBoundsException('Purchase order not found');
+      }
+      $status = $order['status'];
       if ($status === 'received') { throw new \DomainException('Received purchase orders cannot be deleted'); }
       $pdo->prepare('DELETE FROM purchase_orders WHERE id=?')->execute([$id]);
       $pdo->commit();
       return ['id' => $id];
     } catch (\Throwable $e) { $pdo->rollBack(); throw $e; }
   }
-  public function receive(array $d): array {
+  public function receive(array $d, ?int $branchId = null): array {
     $pdo = Database::pdo(); $pdo->beginTransaction();
     try {
-      $st = $pdo->prepare("UPDATE purchase_orders SET status='received' WHERE id=? AND status='ordered' RETURNING branch_id");
-      $st->execute([(int)($d['id'] ?? 0)]); $branch = $st->fetchColumn();
+      $sql = "UPDATE purchase_orders SET status='received' WHERE id=? AND status='ordered'";
+      $params = [(int)($d['id'] ?? 0)];
+      if ($branchId !== null) { $sql .= ' AND branch_id=?'; $params[] = $branchId; }
+      $sql .= ' RETURNING branch_id';
+      $st = $pdo->prepare($sql);
+      $st->execute($params); $branch = $st->fetchColumn();
       if (!$branch) { throw new \DomainException('Order not found or not in ordered state'); }
       $items = $pdo->prepare('SELECT product_id,quantity FROM purchase_order_items WHERE purchase_order_id=?');
       $items->execute([(int)$d['id']]);

@@ -3,15 +3,22 @@ namespace FreshMart\Controllers;
 use FreshMart\Database;
 final class ManagementController {
   private function all(string $sql, array $p = []): array { $s = Database::pdo()->prepare($sql); $s->execute($p); return $s->fetchAll(); }
-  public function branches(): array { return $this->all('SELECT id,name FROM branches ORDER BY id'); }
+  public function branches(?int $branchId = null): array {
+    return $branchId === null
+      ? $this->all('SELECT id,name FROM branches ORDER BY id')
+      : $this->all('SELECT id,name FROM branches WHERE id=? ORDER BY id', [$branchId]);
+  }
   public function categories(): array { return $this->all('SELECT id,name FROM categories ORDER BY name'); }
   public function suppliers(): array { return $this->all('SELECT id,name,phone FROM suppliers ORDER BY name'); }
   public function customers(): array { return $this->all('SELECT id,full_name,phone,email,loyalty_points FROM customers ORDER BY loyalty_points DESC, id DESC LIMIT 100'); }
-  public function purchaseOrders(): array {
-    return $this->all('SELECT po.id,b.name AS branch,s.name AS supplier,po.status,po.created_at::date AS date,
+  public function purchaseOrders(?int $branchId = null): array {
+    $sql = 'SELECT po.id,b.name AS branch,s.name AS supplier,po.status,po.created_at::date AS date,
       COALESCE(SUM(i.quantity*i.unit_cost),0) AS total FROM purchase_orders po
       JOIN branches b ON b.id=po.branch_id JOIN suppliers s ON s.id=po.supplier_id
-      LEFT JOIN purchase_order_items i ON i.purchase_order_id=po.id GROUP BY po.id,b.name,s.name ORDER BY po.id ASC LIMIT 50');
+      LEFT JOIN purchase_order_items i ON i.purchase_order_id=po.id';
+    if ($branchId !== null) { $sql .= ' WHERE po.branch_id=?'; }
+    $sql .= ' GROUP BY po.id,b.name,s.name ORDER BY po.id ASC LIMIT 50';
+    return $this->all($sql, $branchId === null ? [] : [$branchId]);
   }
   public function topProducts(array $q): array {
     return $this->all('SELECT p.name,SUM(si.quantity) AS units,SUM(si.quantity*si.unit_price) AS revenue FROM sale_items si
