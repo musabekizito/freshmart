@@ -6,3 +6,5 @@ data:
 {{ .Files.Get "files/01_schema.sql" | indent 4 }}
   02_seed.sql: |-
 {{ .Files.Get "files/02_seed.sql" | indent 4 }}
+  03_system_logs.sql: |-
+{{ .Files.Get "files/03_system_logs.sql" | indent 4 }}

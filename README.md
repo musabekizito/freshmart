@@ -1,7 +1,7 @@
 # FreshMart
 
 ## Docker
-Copy `.env.example` to `.env`, set the database credentials, then run `docker compose up -d --build`. The local Docker Compose override opens the dashboard without login and binds it to `127.0.0.1`, so it's available only on this computer. Do not deploy using `docker-compose.override.yml`; use the production configuration and keep admin login enabled. `docker compose exec app php bin/create-admin.php` remains available to create or reset an admin.
+Copy `.env.example` to `.env`, set the database credentials, then run `docker compose up -d --build`. The local Docker Compose override keeps login enabled. Before the first sign-in, create the initial admin account with `docker compose exec app php bin/create-admin.php`; the command prompts for the admin details and hides the password entry. Then open `http://localhost:8080/` and sign in. Run the same command later to reset the admin password. Do not deploy using `docker-compose.override.yml`; use the production configuration.
 App: http://localhost:8080/ | API: `/api/products`, `/api/products/{id}`, `/api/sales`, `/api/reports/daily` | Tests: `docker compose --profile test run --rm test`
 
 Products can be edited with `PUT /api/products/{id}`. `DELETE /api/products/{id}` archives a product, keeping existing sales and stock history intact.
@@ -18,6 +18,17 @@ Run `composer install`, copy `.env.example` to `.env`, and set `DB_HOST=localhos
 After creating the database schema and seed data, open FreshMart from the server itself at `http://localhost/freshmart/public/` and use the login page's **Create the first admin account** link. This one-time setup is available only from the server computer and closes after an admin is created. If local setup is unavailable (for example, in Docker or Kubernetes), run `php bin/create-admin.php` directly on the app server; its password prompt is hidden.
 
 Admins can create accounts from **User Accounts**, assign a role and branch, and set a password of at least 12 characters. Active admins have full access; managers have operational access for their assigned branch; cashiers can use point-of-sale and customer functions; and storekeepers can view inventory and manage purchase orders, including receiving stock, for their assigned branch. The API enforces these role and branch restrictions. Product catalogue and customer records are shared across branches in the current database schema.
+
+Admins can add and edit branches from **Branches**. A branch can only be permanently deleted when it has no assigned staff, sales, orders, stock movements, or non-zero inventory; at least one branch must remain. Branch changes and unexpected application errors appear in the admin-only **System Logs** screen, which shows the latest 200 entries.
+
+Fresh databases create the application log table automatically. For an existing database, apply `database/03_system_logs.sql` as the schema owner, then grant the app role access to the new table and sequence:
+
+```sql
+GRANT SELECT, INSERT ON system_logs TO freshmart;
+GRANT USAGE, SELECT ON SEQUENCE system_logs_id_seq TO freshmart;
+```
+
+Replace `freshmart` with the configured `DB_USER` if it differs.
 
 If PostgreSQL reports `permission denied for table branches`, connect to `DB_NAME` as the table owner/admin (the current local owner is `postgres`) and grant the app role (the current local role is `freshmart`; replace it if `DB_USER` differs):
 

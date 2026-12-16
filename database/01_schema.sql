@@ -7,6 +7,14 @@ CREATE TABLE users (
   full_name VARCHAR(100) NOT NULL, email VARCHAR(120) UNIQUE NOT NULL,
   password_hash TEXT NOT NULL, role VARCHAR(20) NOT NULL CHECK (role IN ('admin','manager','cashier','storekeeper')),
   is_active BOOLEAN DEFAULT TRUE, created_at TIMESTAMPTZ DEFAULT now());
+CREATE TABLE system_logs (
+  id BIGSERIAL PRIMARY KEY,
+  level VARCHAR(10) NOT NULL CHECK (level IN ('info','warning','error')),
+  event VARCHAR(100) NOT NULL,
+  message TEXT NOT NULL,
+  user_id INT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX idx_system_logs_created_at ON system_logs (created_at DESC, id DESC);
 CREATE TABLE categories (id SERIAL PRIMARY KEY, name VARCHAR(80) UNIQUE NOT NULL);
 CREATE TABLE suppliers (
   id SERIAL PRIMARY KEY, name VARCHAR(120) NOT NULL, contact_person VARCHAR(100),

@@ -124,6 +124,10 @@ button.prod:focus-visible { outline: 3px solid rgba(37,99,235,.25); outline-offs
 .actions { text-align: right; white-space: nowrap; }
 .actions button + button { margin-left: 5px; }
 button.danger { color: var(--red); }
+dialog { width: min(100% - 32px, 430px); padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-md); color: var(--ink); }
+dialog::backdrop { background: rgba(15, 23, 42, .48); }
+dialog .form-grid { grid-template-columns: 1fr; }
+dialog .form-actions { gap: 8px; }
 .form-grid > div { min-width: 0; }
 .form-grid > div input { width: 100%; }
 .total { margin: 12px 0 17px; padding-top: 13px; border-top: 1px solid var(--line); color: var(--green-dark); font-size: 25px; font-weight: 780; letter-spacing: -.5px; text-align: right; }
@@ -359,8 +363,8 @@ button.danger { color: var(--red); }
  <div class="page-heading"><div><div class="eyebrow">ACCESS MANAGEMENT</div><h1>User accounts</h1><p>Create staff accounts and assign each one a role and branch.</p></div></div>
  <div class="grid g2">
   <div class="card">
-   <div class="card-head"><div><h3>Create an account</h3><p class="card-subtitle">Set a password and share it with the employee securely.</p></div></div>
-   <form id="userForm" onsubmit="createUser(event)">
+   <div class="card-head"><div><h3 id="userFormTitle">Create an account</h3><p class="card-subtitle">Set a password and share it with the employee securely.</p></div></div>
+   <form id="userForm" onsubmit="saveUser(event)">
     <div class="form-grid">
      <input id="userName" type="text" maxlength="100" autocomplete="name" placeholder="Full name" aria-label="Full name" required>
      <input id="userEmail" type="email" maxlength="120" autocomplete="email" placeholder="Email address" aria-label="Email address" required>
@@ -369,20 +373,56 @@ button.danger { color: var(--red); }
      </select>
      <select id="userBranch" aria-label="Assigned branch"></select>
      <input id="userPassword" type="password" minlength="12" autocomplete="new-password" placeholder="Initial password (12+ characters)" aria-label="Initial password" required>
+     <select id="userActive" aria-label="Account status" hidden><option value="true">Active</option><option value="false">Inactive</option></select>
     </div>
+    <button class="s" id="cancelUserEdit" type="button" hidden onclick="cancelUserEdit()">Cancel</button>
     <button class="p" id="userSubmit" type="submit">Create account</button>
     <div id="userError" class="auth-error" role="alert" aria-live="polite"></div>
    </form>
   </div>
-  <div class="card"><div class="card-head"><div><h3>Existing accounts</h3><p class="card-subtitle">Only active accounts can sign in.</p></div></div><div class="table-wrap"><table id="usersTable"></table></div></div>
+  <div class="card"><div class="card-head"><div><h3>Existing accounts</h3><p class="card-subtitle">Only active accounts can sign in. Deactivated accounts retain sales history.</p></div></div><div class="table-wrap"><table id="usersTable"></table></div></div>
  </div>
+</section>
+<section id="branches">
+ <div class="page-heading"><div><div class="eyebrow">BUSINESS LOCATIONS</div><h1>Branch management</h1><p>Add and maintain branches. Branches with staff or operational history cannot be deleted.</p></div></div>
+ <div class="grid g2">
+  <div class="card">
+   <div class="card-head"><div><h3 id="branchFormTitle">Add a branch</h3><p class="card-subtitle">Enter the branch name and location.</p></div></div>
+   <form id="branchForm" onsubmit="saveBranch(event)">
+    <div class="form-grid">
+     <input id="branchName" type="text" maxlength="100" placeholder="Branch name" aria-label="Branch name" required>
+     <input id="branchLocation" type="text" maxlength="150" placeholder="Location" aria-label="Location" required>
+     <input id="branchPhone" type="tel" maxlength="20" placeholder="Phone (optional)" aria-label="Branch phone">
+    </div>
+    <button class="s" id="cancelBranchEdit" type="button" hidden onclick="cancelBranchEdit()">Cancel</button>
+    <button class="p" id="branchSubmit" type="submit">Add branch</button>
+    <div id="branchError" class="auth-error" role="alert" aria-live="polite"></div>
+   </form>
+  </div>
+  <div class="card"><div class="card-head"><div><h3>Branches</h3><p class="card-subtitle">Only unused branches can be permanently deleted.</p></div></div><div class="table-wrap"><table id="branchesTable"></table></div></div>
+ </div>
+</section>
+<section id="logs">
+ <div class="page-heading"><div><div class="eyebrow">SYSTEM ACTIVITY</div><h1>System logs</h1><p>Recent application errors and branch-management activity.</p></div><div class="heading-actions"><button class="p" type="button" onclick="loadLogs().catch(e=>toast(e.message,1))">Refresh logs</button></div></div>
+ <div class="card"><div class="card-head"><div><h3>Latest events</h3><p class="card-subtitle">Showing up to 200 recent application log entries.</p></div></div><div class="table-wrap"><table id="logsTable"></table></div></div>
 </section>
  </main>
  <div id="toast" role="status" aria-live="polite"></div>
+ <dialog id="userPasswordDialog" aria-labelledby="userPasswordTitle">
+  <form id="userPasswordForm" onsubmit="resetUserPassword(event)">
+   <div class="card-head"><div><h3 id="userPasswordTitle">Reset password</h3><p class="card-subtitle">Choose a password with at least 12 characters.</p></div></div>
+   <div class="form-grid">
+    <input id="newUserPassword" type="password" minlength="12" autocomplete="new-password" placeholder="New password" aria-label="New password" required>
+    <input id="confirmUserPassword" type="password" minlength="12" autocomplete="new-password" placeholder="Confirm new password" aria-label="Confirm new password" required>
+   </div>
+   <div id="userPasswordError" class="auth-error" role="alert" aria-live="polite"></div>
+   <div class="form-actions"><button class="s" type="button" onclick="closeUserPasswordDialog()">Cancel</button><button class="p" id="userPasswordSubmit" type="submit">Reset password</button></div>
+  </form>
+ </dialog>
 </div>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),rwf=n=>Number(n||0).toLocaleString()+' RWF';
-const S={products:[],cart:{},customer:null,customers:[],lines:[],editingProductId:null,editingCustomerId:null,editingOrderId:null,user:null,availableTabs:[]};
+const S={products:[],cart:{},customer:null,customers:[],lines:[],editingProductId:null,editingCustomerId:null,editingOrderId:null,editingUserId:null,editingBranchId:null,passwordResetUserId:null,users:[],branches:[],user:null,availableTabs:[]};
 const API_BASE=new URL('./api/',window.location.href);
 async function api(p,o){const url=new URL(p.replace(/^\/api\//,''),API_BASE);const options={credentials:'same-origin',...(o?{method:o.method||(o.body?'POST':'GET'),...(o.body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(o.body)}:{})}:{})};let r;try{r=await fetch(url,options)}catch(e){throw new Error(`Cannot connect to ${url}. Open FreshMart through Apache/PHP and check the API server.`)}const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d}
 async function showLogin(message=''){$('appShell').hidden=true;$('loginScreen').hidden=false;$('loginForm').hidden=false;$('adminSetupForm').hidden=true;$('loginError').textContent=message;try{const status=await api('/api/auth/setup-status');$('createAdminLink').hidden=!status.available}catch(e){$('createAdminLink').hidden=true;if(!message)$('loginError').textContent=e.message}}
@@ -400,10 +440,13 @@ const tabs=[
  ['inv','Inventory','<svg viewBox="0 0 24 24"><path d="M4 7h16v13H4zM8 7V4h8v3"/><path d="M8 12h8M8 16h5"/></svg>'],
  ['ord','Supplier Orders','<svg viewBox="0 0 24 24"><path d="M3 7h18l-2 12H5zM7 7V4h10v3"/><path d="M8 12h8"/></svg>'],
  ['cus','Loyalty Customers','<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-4 2.5-6 6-6s5.5 2 6 6"/><circle cx="18" cy="9" r="2"/><path d="M17 14c2.5.2 4 1.7 4.5 4.5"/></svg>'],
- ['users','User Accounts','<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-4 2.5-6 6-6s5.5 2 6 6M18 8v6m-3-3h6"/></svg>']
+ ['users','User Accounts','<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c.5-4 2.5-6 6-6s5.5 2 6 6M18 8v6m-3-3h6"/></svg>'],
+ ['branches','Branches','<svg viewBox="0 0 24 24"><path d="M4 20V5l8-2v17M12 8h8v12M8 7v1m0 4v1m0 4v1m8-5h1m-1 4h1M2 20h20"/></svg>'],
+ ['logs','System Logs','<svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/><circle cx="19" cy="18" r="3"/></svg>']
 ];
-function configureRoleAccess(){const role=S.user.role;S.availableTabs=role==='admin'?tabs:role==='manager'?tabs.filter(t=>t[0]!=='users'):role==='cashier'?tabs.filter(t=>['pos','cus'].includes(t[0])):tabs.filter(t=>['inv','ord'].includes(t[0]));$('nav').innerHTML=S.availableTabs.map(([k,l,i])=>`<button type="button" data-k="${k}" onclick="show('${k}')"><span class="nav-icon">${i}</span><span>${l}</span></button>`).join('');$('branch').parentElement.hidden=role!=='admin';$('productForm').hidden=role==='storekeeper';$('reportBranch').hidden=role!=='admin';$('userRole').onchange=()=>{const admin=$('userRole').value==='admin';$('userBranch').hidden=admin;$('userBranch').required=!admin};$('userRole').onchange()}
-function show(k,refresh=true){if(!S.availableTabs.some(t=>t[0]===k))return;document.querySelectorAll('#appShell main section').forEach(s=>s.classList.toggle('on',s.id===k));document.querySelectorAll('nav button').forEach(b=>{const active=b.dataset.k===k;b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(refresh){const action={dash:loadDash,reports:loadReports,pos:loadPos,inv:loadProducts,ord:loadOrders,cus:loadCustomers,users:loadUsers}[k];action().catch(e=>toast(e.message,1))}}
+function configureRoleAccess(){const role=S.user.role;S.availableTabs=role==='admin'?tabs:role==='manager'?tabs.filter(t=>!['users','branches','logs'].includes(t[0])):role==='cashier'?tabs.filter(t=>['pos','cus'].includes(t[0])):tabs.filter(t=>['inv','ord'].includes(t[0]));$('nav').innerHTML=S.availableTabs.map(([k,l,i])=>`<button type="button" data-k="${k}" onclick="show('${k}')"><span class="nav-icon">${i}</span><span>${l}</span></button>`).join('');$('branch').parentElement.hidden=role!=='admin';$('productForm').hidden=role==='storekeeper';$('reportBranch').hidden=role!=='admin';$('userRole').onchange=()=>{const admin=$('userRole').value==='admin';$('userBranch').hidden=admin;$('userBranch').required=!admin};$('userRole').onchange()}
+function show(k,refresh=true){if(!S.availableTabs.some(t=>t[0]===k))return;document.querySelectorAll('#appShell main section').forEach(s=>s.classList.toggle('on',s.id===k));document.querySelectorAll('nav button').forEach(b=>{const active=b.dataset.k===k;b.classList.toggle('on',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});if(refresh){const action={dash:loadDash,reports:loadReports,pos:loadPos,inv:loadProducts,ord:loadOrders,cus:loadCustomers,users:loadUsers,branches:loadBranches,logs:loadLogs}[k];action().catch(e=>toast(e.message,1))}}
+function populateBranchOptions(branches){S.branches=branches;const options=branches.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join(''),has=value=>branches.some(b=>String(b.id)===String(value));const current=$('branch').value;$('branch').innerHTML=options;$('branch').value=has(current)?current:String(S.user.branch_id||branches[0]?.id||'');const report=$('reportBranch').value;$('reportBranch').innerHTML=(S.user.role==='admin'?'<option value="0">All branches</option>':'')+options;$('reportBranch').value=S.user.role==='admin'&&(report==='0'||has(report))?report:String(S.user.branch_id||branches[0]?.id||'');const orderBranch=$('po_branch').value;$('po_branch').innerHTML=options;$('po_branch').value=has(orderBranch)?orderBranch:$('branch').value;$('userBranch').innerHTML=options;$('userBranch').value=has($('userBranch').value)?$('userBranch').value:String(branches[0]?.id||'')}
 const br=()=>+$('branch').value;
 async function loadProducts(){S.products=await api('/api/products?branch_id='+br());renderProducts();renderInv();$('o_prod').innerHTML=S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}
 function renderProducts(){const q=$('q').value.toLowerCase();$('pgrid').innerHTML=S.products.filter(p=>(p.name+p.sku).toLowerCase().includes(q)).map(p=>`<button type="button" class="prod ${p.stock<1?'out':''}" onclick="add(${p.id})" ${p.stock<1?'disabled':''}><span class="prod-name">${esc(p.name)}</span><span class="prod-price">${rwf(p.unit_price)}</span><small>Stock: ${p.stock}</small></button>`).join('')}
@@ -428,8 +471,20 @@ async function deleteOrder(id){if(!confirm('Delete this purchase order? Received
 async function loadOrders(){await loadProducts();const o=await api('/api/purchase-orders');const rows=o.map(x=>{const editable=x.status==='pending'||x.status==='ordered';const actions=(editable?`<button class="s" type="button" onclick="editOrder(${x.id})">Edit</button>`:'')+(x.status==='ordered'?`<button class="s" type="button" onclick="receive(${x.id})">Receive</button>`:'')+(x.status!=='received'?`<button class="s danger" type="button" onclick="deleteOrder(${x.id})">Delete</button>`:'');return `<tr><td>${x.id}</td><td>${esc(x.branch)}</td><td>${esc(x.supplier)}</td><td class="n">${rwf(x.total)}</td><td><span class="tag ${x.status}">${x.status}</span></td><td class="actions">${actions||'—'}</td></tr>`}).join('');$('orders').innerHTML='<tr><th>#</th><th>Branch</th><th>Supplier</th><th class="n">Total</th><th>Status</th><th>Actions</th></tr>'+(rows||'<tr><td class="muted" colspan="6">No purchase orders yet.</td></tr>')}
 async function receive(id){try{await api('/api/purchase-orders/receive',{body:{id}});toast('Stock received');loadOrders()}catch(e){toast(e.message,1)}}
 async function loadCustomers(){const c=await api('/api/customers/all'),editable=['admin','manager'].includes(S.user?.role);$('customerFormTitle').textContent=editable?'Register a customer':'Add a customer';$('customerSubmit').textContent=editable?'Register customer':'Add customer';$('cancelCustomerEdit').hidden=!editable;$('custs').innerHTML='<tr><th>Name</th><th>Phone</th><th>Email</th><th class="n">Points</th>'+(editable?'<th>Actions</th>':'')+'</tr>'+c.map(x=>`<tr><td>${esc(x.full_name)}</td><td>${esc(x.phone)}</td><td>${esc(x.email||'—')}</td><td class="n">${x.loyalty_points}</td>${editable?`<td class="actions"><button class="s" type="button" onclick="editCustomer(${x.id})">Edit</button><button class="s danger" type="button" onclick="deleteCustomer(${x.id})">Delete</button></td>`:''}</tr>`).join('')||`<tr><td class="muted" colspan="${editable?5:4}">No customers registered yet.</td></tr>`}
-async function loadUsers(){const users=await api('/api/users');$('usersTable').innerHTML='<tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th></tr>'+(users.map(u=>`<tr><td>${esc(u.full_name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${esc(u.branch||'All branches')}</td><td>${u.is_active?'Active':'Inactive'}</td></tr>`).join('')||'<tr><td class="muted" colspan="5">No accounts found.</td></tr>')}
-async function createUser(event){event.preventDefault();const button=$('userSubmit'),error=$('userError'),role=$('userRole').value;button.disabled=true;error.textContent='';try{await api('/api/users',{body:{full_name:$('userName').value.trim(),email:$('userEmail').value.trim(),password:$('userPassword').value,role,branch_id:role==='admin'?null:$('userBranch').value}});$('userForm').reset();$('userRole').value='cashier';$('userRole').onchange();toast('Account created');await loadUsers()}catch(e){error.textContent=e.message}finally{button.disabled=false}}
+async function loadUsers(){S.users=await api('/api/users');$('usersTable').innerHTML='<tr><th>Name</th><th>Email</th><th>Role</th><th>Branch</th><th>Status</th><th>Actions</th></tr>'+(S.users.map(u=>{const self=u.id===S.user.id;return `<tr><td>${esc(u.full_name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${esc(u.branch||'All branches')}</td><td>${u.is_active?'Active':'Inactive'}</td><td class="actions"><button class="s" type="button" onclick="editUser(${u.id})">Edit</button><button class="s" type="button" onclick="openUserPasswordDialog(${u.id})">Reset password</button>${u.is_active&&!self?`<button class="s danger" type="button" onclick="deactivateUser(${u.id})">Deactivate</button>`:''}</td></tr>`}).join('')||'<tr><td class="muted" colspan="6">No accounts found.</td></tr>')}
+function cancelUserEdit(){S.editingUserId=null;$('userForm').reset();$('userRole').value='cashier';$('userRole').onchange();$('userPassword').hidden=false;$('userPassword').required=true;$('userActive').hidden=true;$('userRole').disabled=false;$('userActive').disabled=false;$('userFormTitle').textContent='Create an account';$('userSubmit').textContent='Create account';$('cancelUserEdit').hidden=true;$('userError').textContent=''}
+function editUser(id){const u=S.users.find(user=>user.id===id);if(!u)return;S.editingUserId=id;$('userName').value=u.full_name;$('userEmail').value=u.email;$('userRole').value=u.role;$('userBranch').value=u.branch_id||'';$('userRole').onchange();$('userActive').value=String(u.is_active);$('userActive').hidden=false;$('userPassword').value='';$('userPassword').hidden=true;$('userPassword').required=false;const self=id===S.user.id;$('userRole').disabled=self;$('userActive').disabled=self;$('userFormTitle').textContent='Edit account';$('userSubmit').textContent='Save changes';$('cancelUserEdit').hidden=false;$('userError').textContent='';$('userFormTitle').scrollIntoView({behavior:'smooth',block:'center'});$('userName').focus()}
+async function saveUser(event){event.preventDefault();const button=$('userSubmit'),error=$('userError'),role=$('userRole').value;button.disabled=true;error.textContent='';try{if(S.editingUserId){const current=S.users.find(user=>user.id===S.editingUserId);await api('/api/users/'+S.editingUserId,{method:'PUT',body:{full_name:$('userName').value.trim(),email:$('userEmail').value.trim(),role,branch_id:role==='admin'?null:$('userBranch').value,is_active:current.id===S.user.id?current.is_active:$('userActive').value==='true'}});cancelUserEdit();toast('Account updated')}else{await api('/api/users',{body:{full_name:$('userName').value.trim(),email:$('userEmail').value.trim(),password:$('userPassword').value,role,branch_id:role==='admin'?null:$('userBranch').value}});cancelUserEdit();toast('Account created')}await loadUsers()}catch(e){error.textContent=e.message}finally{button.disabled=false}}
+async function deactivateUser(id){if(!confirm('Deactivate this account? It will no longer be able to sign in, and its sales history will be preserved.'))return;try{await api('/api/users/'+id,{method:'DELETE'});await loadUsers();toast('Account deactivated')}catch(e){toast(e.message,1)}}
+function openUserPasswordDialog(id){S.passwordResetUserId=id;$('userPasswordForm').reset();$('userPasswordError').textContent='';$('userPasswordDialog').showModal();$('newUserPassword').focus()}
+function closeUserPasswordDialog(){$('userPasswordDialog').close();S.passwordResetUserId=null;$('userPasswordForm').reset();$('userPasswordError').textContent=''}
+async function resetUserPassword(event){event.preventDefault();const error=$('userPasswordError'),button=$('userPasswordSubmit');if($('newUserPassword').value!==$('confirmUserPassword').value){error.textContent='Passwords do not match';return}button.disabled=true;error.textContent='';try{await api('/api/users/'+S.passwordResetUserId+'/reset-password',{body:{password:$('newUserPassword').value}});closeUserPasswordDialog();toast('Password reset')}catch(e){error.textContent=e.message}finally{button.disabled=false}}
+async function loadBranches(){const previous=$('branch').value;const branches=await api('/api/branches');populateBranchOptions(branches);const rows=branches.map(b=>`<tr><td>${esc(b.name)}</td><td>${esc(b.location)}</td><td>${esc(b.phone||'—')}</td><td class="actions"><button class="s" type="button" onclick="editBranch(${b.id})">Edit</button><button class="s danger" type="button" onclick="deleteBranch(${b.id})">Delete</button></td></tr>`).join('');$('branchesTable').innerHTML='<tr><th>Name</th><th>Location</th><th>Phone</th><th>Actions</th></tr>'+(rows||'<tr><td class="muted" colspan="4">No branches have been added.</td></tr>');if(previous&&previous!==$('branch').value)$('branch').dispatchEvent(new Event('change'))}
+function cancelBranchEdit(){S.editingBranchId=null;$('branchForm').reset();$('branchFormTitle').textContent='Add a branch';$('branchSubmit').textContent='Add branch';$('cancelBranchEdit').hidden=true;$('branchError').textContent=''}
+function editBranch(id){const branch=S.branches.find(item=>item.id===id);if(!branch)return;S.editingBranchId=id;$('branchName').value=branch.name;$('branchLocation').value=branch.location;$('branchPhone').value=branch.phone||'';$('branchFormTitle').textContent='Edit branch';$('branchSubmit').textContent='Save changes';$('cancelBranchEdit').hidden=false;$('branchError').textContent='';$('branchFormTitle').scrollIntoView({behavior:'smooth',block:'center'});$('branchName').focus()}
+async function saveBranch(event){event.preventDefault();const button=$('branchSubmit'),error=$('branchError');button.disabled=true;error.textContent='';const body={name:$('branchName').value.trim(),location:$('branchLocation').value.trim(),phone:$('branchPhone').value.trim()};try{if(S.editingBranchId){await api('/api/branches/'+S.editingBranchId,{method:'PUT',body});toast('Branch updated')}else{await api('/api/branches',{body});toast('Branch added')}cancelBranchEdit();await loadBranches()}catch(e){error.textContent=e.message}finally{button.disabled=false}}
+async function deleteBranch(id){const branch=S.branches.find(item=>item.id===id);if(!confirm(`Permanently delete "${branch?.name||'this branch'}"? Branches with assigned staff or operational history cannot be deleted.`))return;try{await api('/api/branches/'+id,{method:'DELETE'});if(S.editingBranchId===id)cancelBranchEdit();await loadBranches();toast('Branch deleted')}catch(e){toast(e.message,1)}}
+async function loadLogs(){const logs=await api('/api/logs');const rows=logs.map(log=>`<tr><td>${esc(log.created_at)}</td><td><span class="tag ${['warning','error'].includes(log.level)?'low':''}">${esc(log.level)}</span></td><td>${esc(log.event)}</td><td>${esc(log.actor||'System')}</td><td>${esc(log.message)}</td></tr>`).join('');$('logsTable').innerHTML='<tr><th>Time</th><th>Level</th><th>Event</th><th>Actor</th><th>Details</th></tr>'+(rows||'<tr><td class="muted" colspan="5">No application logs recorded yet.</td></tr>')}
 function cancelCustomerEdit(){S.editingCustomerId=null;['c_name','c_phone','c_email'].forEach(i=>$(i).value='');$('customerFormTitle').textContent='Register a customer';$('customerSubmit').textContent='Register customer';$('cancelCustomerEdit').hidden=true}
 async function editCustomer(id){try{const c=await api('/api/customers/'+id);S.editingCustomerId=id;$('c_name').value=c.full_name;$('c_phone').value=c.phone;$('c_email').value=c.email||'';$('customerFormTitle').textContent='Edit customer';$('customerSubmit').textContent='Save customer';$('cancelCustomerEdit').hidden=false;$('customerFormTitle').scrollIntoView({behavior:'smooth',block:'center'});$('c_name').focus()}catch(e){toast(e.message,1)}}
 async function deleteCustomer(id){if(!confirm('Delete this customer? Customers with sales or loyalty history are protected.'))return;try{await api('/api/customers/'+id,{method:'DELETE'});if(S.editingCustomerId===id)cancelCustomerEdit();await loadCustomers();toast('Customer deleted')}catch(e){toast(e.message,1)}}
@@ -454,14 +509,10 @@ $('rdate').value=new Date().toISOString().slice(0,10);
 $('branch').onchange=()=>{S.cart={};renderCart();if(!S.editingOrderId)$('po_branch').value=br();document.querySelector('nav .on')&&show(document.querySelector('nav .on').dataset.k)};
 show('dash',false);
 async function initializeApp(startTab){try{const [b,c,s]=await Promise.all([api('/api/branches'),api('/api/categories'),api('/api/suppliers')]);
- const branchOptions=b.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
- $('branch').innerHTML=branchOptions;$('branch').value=S.user.branch_id||b[0]?.id||'';
- $('reportBranch').innerHTML=(S.user.role==='admin'?'<option value="0">All branches</option>':'')+branchOptions;$('reportBranch').value=S.user.role==='admin'?'0':String(S.user.branch_id);
- $('po_branch').innerHTML=branchOptions;$('po_branch').value=S.user.branch_id||$('branch').value;
- $('userBranch').innerHTML=branchOptions;
+ populateBranchOptions(b);
  $('n_cat').innerHTML='<option value="">No category</option>'+c.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
  $('n_sup').innerHTML='<option value="">No supplier</option>'+s.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
  $('o_sup').innerHTML='<option value="">Select supplier</option>'+s.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
- $('userBranch').value=b[0]?.id||'';show(startTab)}catch(e){toast('Dashboard data is unavailable: '+e.message,1)}}
+ show(startTab)}catch(e){toast('Dashboard data is unavailable: '+e.message,1)}}
 (async()=>{try{const session=await api('/api/auth/session');if(session.authenticated){await showApp(session.user)}else{showLogin()}}catch(e){showLogin(e.message)}})();
 </script></body></html>

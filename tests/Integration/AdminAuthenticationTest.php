@@ -115,6 +115,79 @@ final class AdminAuthenticationTest extends TestCase {
     }
   }
 
+  public function testAdministratorCanUpdateResetAndDeactivateAnExistingAccount(): void {
+    Auth::startSession();
+    unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
+    $branchId = (int) $this->pdo->query('SELECT id FROM branches ORDER BY id LIMIT 1')->fetchColumn();
+    if ($branchId < 1) {
+      $this->markTestSkipped('No branch is available for staff accounts');
+    }
+
+    $suffix = bin2hex(random_bytes(6));
+    $adminEmail = "manager-admin-{$suffix}@example.test";
+    $userEmail = "managed-user-{$suffix}@example.test";
+    $updatedEmail = "updated-user-{$suffix}@example.test";
+    $password = 'initial password 123';
+    $adminId = null;
+    $userId = null;
+    $saleId = null;
+
+    try {
+      $insertAdmin = $this->pdo->prepare(
+        "INSERT INTO users (full_name, email, password_hash, role, is_active)
+         VALUES ('Test administrator', ?, ?, 'admin', TRUE) RETURNING id"
+      );
+      $insertAdmin->execute([$adminEmail, password_hash($password, PASSWORD_DEFAULT)]);
+      $adminId = (int) $insertAdmin->fetchColumn();
+
+      $insertUser = $this->pdo->prepare(
+        'INSERT INTO users (branch_id, full_name, email, password_hash, role, is_active)
+         VALUES (?, ?, ?, ?, ?, TRUE) RETURNING id'
+      );
+      $insertUser->execute([$branchId, 'Existing cashier', $userEmail, password_hash($password, PASSWORD_DEFAULT), 'cashier']);
+      $userId = (int) $insertUser->fetchColumn();
+      $_SESSION['user_id'] = $adminId;
+
+      $updated = Auth::updateUser($userId, 'Updated staff member', $updatedEmail, 'manager', $branchId, true, $adminId);
+      $this->assertSame('Updated staff member', $updated['full_name']);
+      $this->assertSame('manager', $updated['role']);
+      $this->assertTrue($updated['is_active']);
+
+      Auth::resetUserPassword($userId, 'replacement password 456');
+      $this->assertSame($userId, Auth::login($updatedEmail, 'replacement password 456')['id']);
+
+      $insertSale = $this->pdo->prepare('INSERT INTO sales (branch_id, cashier_id) VALUES (?, ?) RETURNING id');
+      $insertSale->execute([$branchId, $userId]);
+      $saleId = (int) $insertSale->fetchColumn();
+
+      Auth::deactivateUser($userId, $adminId);
+      $this->assertNull(Auth::login($updatedEmail, 'replacement password 456'));
+      $accounts = array_values(array_filter(Auth::users(), static fn(array $account): bool => $account['id'] === $userId));
+      $this->assertFalse($accounts[0]['is_active']);
+      $sale = $this->pdo->prepare('SELECT cashier_id FROM sales WHERE id = ?');
+      $sale->execute([$saleId]);
+      $this->assertSame($userId, (int) $sale->fetchColumn());
+
+      try {
+        Auth::deactivateUser($adminId, $adminId);
+        $this->fail('An administrator must not deactivate their own account');
+      } catch (\DomainException $e) {
+        $this->assertStringContainsString('your own account', $e->getMessage());
+      }
+    } finally {
+      if ($saleId !== null) {
+        $this->pdo->prepare('DELETE FROM sales WHERE id = ?')->execute([$saleId]);
+      }
+      if ($userId !== null) {
+        $this->pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
+      }
+      if ($adminId !== null) {
+        $this->pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$adminId]);
+      }
+      unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
+    }
+  }
+
   public function testFirstAdminSetupReplacesTheLegacySeedAndCloses(): void {
     Auth::startSession();
     unset($_SESSION['user_id'], $_SESSION['admin_user_id']);

@@ -1,12 +1,125 @@
 <?php
 namespace FreshMart\Controllers;
 use FreshMart\Database;
+use FreshMart\SystemLog;
 final class ManagementController {
   private function all(string $sql, array $p = []): array { $s = Database::pdo()->prepare($sql); $s->execute($p); return $s->fetchAll(); }
   public function branches(?int $branchId = null): array {
     return $branchId === null
-      ? $this->all('SELECT id,name FROM branches ORDER BY id')
-      : $this->all('SELECT id,name FROM branches WHERE id=? ORDER BY id', [$branchId]);
+      ? $this->all('SELECT id,name,location,phone FROM branches ORDER BY id')
+      : $this->all('SELECT id,name,location,phone FROM branches WHERE id=? ORDER BY id', [$branchId]);
+  }
+  public function createBranch(array $data, ?int $actorId): array {
+    [$name, $location, $phone] = $this->branchFields($data);
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $pdo->exec('LOCK TABLE branches IN SHARE ROW EXCLUSIVE MODE');
+      $this->assertUniqueBranchName($name);
+      $statement = $pdo->prepare(
+        'INSERT INTO branches (name, location, phone) VALUES (?, ?, ?) RETURNING id'
+      );
+      $statement->execute([$name, $location, $phone]);
+      $id = (int)$statement->fetchColumn();
+      SystemLog::record('info', 'branch.created', "Branch '{$name}' (ID {$id}) created", $actorId);
+      $pdo->commit();
+      return ['id' => $id, 'name' => $name, 'location' => $location, 'phone' => $phone];
+    } catch (\PDOException $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      if ($e->getCode() === '23505') { throw new \DomainException('That branch name is already in use'); }
+      throw $e;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+  public function updateBranch(int $id, array $data, ?int $actorId): array {
+    if ($id < 1) { throw new \InvalidArgumentException('Select a valid branch'); }
+    [$name, $location, $phone] = $this->branchFields($data);
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $pdo->exec('LOCK TABLE branches IN SHARE ROW EXCLUSIVE MODE');
+      $branch = $pdo->prepare('SELECT id FROM branches WHERE id = ? FOR UPDATE');
+      $branch->execute([$id]);
+      if (!$branch->fetchColumn()) { throw new \OutOfBoundsException('Branch not found'); }
+      $this->assertUniqueBranchName($name, $id);
+      $statement = $pdo->prepare(
+        'UPDATE branches SET name = ?, location = ?, phone = ? WHERE id = ? RETURNING id'
+      );
+      $statement->execute([$name, $location, $phone, $id]);
+      SystemLog::record('info', 'branch.updated', "Branch '{$name}' (ID {$id}) updated", $actorId);
+      $pdo->commit();
+      return ['id' => $id, 'name' => $name, 'location' => $location, 'phone' => $phone];
+    } catch (\PDOException $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      if ($e->getCode() === '23505') { throw new \DomainException('That branch name is already in use'); }
+      throw $e;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+  public function deleteBranch(int $id, ?int $actorId): array {
+    if ($id < 1) { throw new \InvalidArgumentException('Select a valid branch'); }
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $pdo->exec('LOCK TABLE branches IN SHARE ROW EXCLUSIVE MODE');
+      $branch = $pdo->prepare('SELECT name FROM branches WHERE id = ? FOR UPDATE');
+      $branch->execute([$id]);
+      $name = $branch->fetchColumn();
+      if ($name === false) { throw new \OutOfBoundsException('Branch not found'); }
+      if ((int)$pdo->query('SELECT COUNT(*) FROM branches')->fetchColumn() <= 1) {
+        throw new \DomainException('At least one branch must remain in the system');
+      }
+
+      $references = $pdo->prepare(
+        'SELECT CASE WHEN
+          EXISTS (SELECT 1 FROM users WHERE branch_id = ?) OR
+          EXISTS (SELECT 1 FROM sales WHERE branch_id = ?) OR
+          EXISTS (SELECT 1 FROM purchase_orders WHERE branch_id = ?) OR
+          EXISTS (SELECT 1 FROM stock_movements WHERE branch_id = ?) OR
+          EXISTS (SELECT 1 FROM inventory WHERE branch_id = ? AND quantity <> 0)
+         THEN 1 ELSE 0 END'
+      );
+      $references->execute([$id, $id, $id, $id, $id]);
+      if ($references->fetchColumn()) {
+        throw new \DomainException('This branch has assigned users or operational history and cannot be deleted');
+      }
+
+      $pdo->prepare('DELETE FROM inventory WHERE branch_id = ?')->execute([$id]);
+      $pdo->prepare('DELETE FROM branches WHERE id = ?')->execute([$id]);
+      SystemLog::record('warning', 'branch.deleted', "Branch '{$name}' (ID {$id}) deleted", $actorId);
+      $pdo->commit();
+      return ['id' => $id, 'deleted' => true];
+    } catch (\PDOException $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      if ($e->getCode() === '23503') {
+        throw new \DomainException('This branch has operational history and cannot be deleted');
+      }
+      throw $e;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+  private function branchFields(array $data): array {
+    $name = is_string($data['name'] ?? null) ? trim($data['name']) : '';
+    $location = is_string($data['location'] ?? null) ? trim($data['location']) : '';
+    $phone = is_string($data['phone'] ?? null) ? trim($data['phone']) : '';
+    if ($name === '' || strlen($name) > 100 || $location === '' || strlen($location) > 150 || strlen($phone) > 20) {
+      throw new \InvalidArgumentException('Enter a branch name and location within the allowed lengths');
+    }
+    return [$name, $location, $phone === '' ? null : $phone];
+  }
+  private function assertUniqueBranchName(string $name, ?int $excludeId = null): void {
+    $sql = 'SELECT 1 FROM branches WHERE LOWER(name) = LOWER(?)';
+    $params = [$name];
+    if ($excludeId !== null) { $sql .= ' AND id <> ?'; $params[] = $excludeId; }
+    $statement = Database::pdo()->prepare($sql);
+    $statement->execute($params);
+    if ($statement->fetchColumn()) { throw new \DomainException('That branch name is already in use'); }
   }
   public function categories(): array { return $this->all('SELECT id,name FROM categories ORDER BY name'); }
   public function suppliers(): array { return $this->all('SELECT id,name,phone FROM suppliers ORDER BY name'); }

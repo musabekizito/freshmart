@@ -122,18 +122,159 @@ final class Auth {
   }
 
   public static function users(): array {
-    return Database::pdo()->query(
+    $users = Database::pdo()->query(
       'SELECT u.id, u.branch_id, b.name AS branch, u.full_name, u.email, u.role, u.is_active, u.created_at
        FROM users u LEFT JOIN branches b ON b.id = u.branch_id ORDER BY u.id'
     )->fetchAll();
+    foreach ($users as &$user) {
+      $user['is_active'] = in_array($user['is_active'], [true, 1, '1', 't'], true);
+    }
+    unset($user);
+    return $users;
+  }
+
+  public static function updateUser(
+    int $id,
+    string $fullName,
+    string $email,
+    string $role,
+    mixed $branchId,
+    bool $isActive,
+    int $actorId
+  ): array {
+    $fullName = trim($fullName);
+    $email = strtolower(trim($email));
+    if ($id < 1 || $fullName === '' || strlen($fullName) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 120) {
+      throw new \InvalidArgumentException('Enter a valid name and email');
+    }
+    if (!in_array($role, ['admin', 'manager', 'cashier', 'storekeeper'], true)) {
+      throw new \InvalidArgumentException('Select a valid account role');
+    }
+
+    if ($role === 'admin') {
+      $branchId = null;
+    } else {
+      $branchId = filter_var($branchId, FILTER_VALIDATE_INT);
+      if ($branchId === false || $branchId < 1) {
+        throw new \InvalidArgumentException('Select a branch for this account');
+      }
+    }
+
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $pdo->exec('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
+      if ($branchId !== null) {
+        $branchCheck = $pdo->prepare('SELECT 1 FROM branches WHERE id = ?');
+        $branchCheck->execute([$branchId]);
+        if (!$branchCheck->fetchColumn()) {
+          throw new \InvalidArgumentException('Select an existing branch');
+        }
+      }
+
+      $existing = $pdo->prepare('SELECT role, is_active FROM users WHERE id = ?');
+      $existing->execute([$id]);
+      $user = $existing->fetch();
+      if (!$user) {
+        throw new \OutOfBoundsException('User not found');
+      }
+      $emailCheck = $pdo->prepare('SELECT 1 FROM users WHERE LOWER(email) = LOWER(?) AND id <> ?');
+      $emailCheck->execute([$email, $id]);
+      if ($emailCheck->fetchColumn()) {
+        throw new \InvalidArgumentException('That email address is already in use');
+      }
+      if ($actorId === $id && (!$isActive || $role !== $user['role'])) {
+        throw new \DomainException('You cannot deactivate yourself or change your own role');
+      }
+      if ($user['role'] === 'admin' && self::isActive($user['is_active']) && (!$isActive || $role !== 'admin')) {
+        $admins = $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = TRUE");
+        if ((int)$admins->fetchColumn() <= 1) {
+          throw new \DomainException('The last active administrator cannot be deactivated or demoted');
+        }
+      }
+
+      $statement = $pdo->prepare(
+        'UPDATE users SET branch_id = ?, full_name = ?, email = ?, role = ?, is_active = ?
+         WHERE id = ? RETURNING id, branch_id, full_name, email, role, is_active'
+      );
+      $statement->execute([$branchId, $fullName, $email, $role, $isActive, $id]);
+      $updated = $statement->fetch();
+      $pdo->commit();
+      $updated['is_active'] = self::isActive($updated['is_active']);
+      return self::publicUser($updated) + ['is_active' => $updated['is_active']];
+    } catch (\PDOException $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      if ($e->getCode() === '23505') {
+        throw new \InvalidArgumentException('That email address is already in use');
+      }
+      if ($e->getCode() === '23503') {
+        throw new \InvalidArgumentException('Select an existing branch');
+      }
+      throw $e;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+
+  public static function deactivateUser(int $id, int $actorId): array {
+    if ($id < 1) { throw new \InvalidArgumentException('Select a valid user'); }
+    if ($actorId === $id) { throw new \DomainException('You cannot deactivate your own account'); }
+
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $pdo->exec('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
+      $statement = $pdo->prepare('SELECT role, is_active FROM users WHERE id = ?');
+      $statement->execute([$id]);
+      $user = $statement->fetch();
+      if (!$user) {
+        throw new \OutOfBoundsException('User not found');
+      }
+      if ($user['role'] === 'admin' && self::isActive($user['is_active'])) {
+        $admins = $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin' AND is_active = TRUE");
+        if ((int)$admins->fetchColumn() <= 1) {
+          throw new \DomainException('The last active administrator cannot be deactivated');
+        }
+      }
+
+      $pdo->prepare('UPDATE users SET is_active = FALSE WHERE id = ?')->execute([$id]);
+      $pdo->commit();
+      return ['id' => $id, 'is_active' => false];
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+
+  public static function resetUserPassword(int $id, string $password): array {
+    if ($id < 1) { throw new \InvalidArgumentException('Select a valid user'); }
+    if (strlen($password) < 12) {
+      throw new \InvalidArgumentException('Password must be at least 12 characters');
+    }
+    $statement = Database::pdo()->prepare(
+      'UPDATE users SET password_hash = ? WHERE id = ? RETURNING id'
+    );
+    $statement->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
+    $userId = $statement->fetchColumn();
+    if ($userId === false) {
+      throw new \OutOfBoundsException('User not found');
+    }
+    return ['id' => (int)$userId, 'password_reset' => true];
+  }
+
+  private static function isActive(mixed $value): bool {
+    return in_array($value, [true, 1, '1', 't'], true);
   }
 
   public static function canAccess(string $role, string $path, string $method): bool {
+    $method = strtoupper($method);
     if ($role === 'admin') { return true; }
-    if ($path === '/api/users' || $path === '/api/db-check') { return false; }
+    if ($path === '/api/logs' || str_starts_with($path, '/api/users/') || $path === '/api/users'
+      || preg_match('#^/api/branches/\d+$#', $path) || ($path === '/api/branches' && $method !== 'GET')
+      || $path === '/api/db-check') { return false; }
     if ($role === 'manager') { return true; }
 
-    $method = strtoupper($method);
     if ($method === 'GET' && in_array($path, ['/api/branches', '/api/categories', '/api/suppliers', '/api/products', '/api/inventory/low-stock'], true)) {
       return true;
     }

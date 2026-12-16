@@ -2,6 +2,7 @@
 require __DIR__ . '/../vendor/autoload.php';
 use FreshMart\Database;
 use FreshMart\Auth;
+use FreshMart\SystemLog;
 use FreshMart\Controllers\{ProductController, SaleController, ReportController, CustomerController, PurchaseOrderController, ManagementController};
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 if ($path === false) { $path = '/'; }
@@ -19,6 +20,9 @@ $products = new ProductController;
 $productId = preg_match('#^/api/products/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $customerId = preg_match('#^/api/customers/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $purchaseOrderId = preg_match('#^/api/purchase-orders/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
+$branchId = preg_match('#^/api/branches/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
+$userId = preg_match('#^/api/users/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
+$passwordResetUserId = preg_match('#^/api/users/(\d+)/reset-password$#', $path, $mm) ? (int)$mm[1] : null;
 try {
   if ($path === '/api/auth/session' && $method === 'GET') {
     if (Auth::localDevelopmentMode()) {
@@ -113,6 +117,9 @@ try {
       exit;
     }
   }
+  if ($userId !== null && $method === 'PUT' && !is_bool($body['is_active'] ?? null)) {
+    throw new \InvalidArgumentException('is_active must be a boolean');
+  }
   $scopeBranchId = $user !== null && $user['role'] !== 'admin' ? (int)$user['branch_id'] : null;
   if ($scopeBranchId !== null) {
     if (in_array($path, ['/api/products', '/api/inventory/low-stock', '/api/reports/daily', '/api/reports/top-products', '/api/sales/recent'], true)) {
@@ -137,7 +144,11 @@ try {
       'sales'    => (int)Database::pdo()->query('SELECT COUNT(*) FROM sales')->fetchColumn(),
       'customers'=> (int)Database::pdo()->query('SELECT COUNT(*) FROM customers')->fetchColumn(),
     ],
-    $path === '/api/branches' => $m->branches($scopeBranchId),
+    $path === '/api/branches' && $method === 'GET' => $m->branches($scopeBranchId),
+    $path === '/api/branches' && $method === 'POST' => $m->createBranch($body, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
+    $branchId !== null && $method === 'PUT' => $m->updateBranch($branchId, $body, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
+    $branchId !== null && $method === 'DELETE' => $m->deleteBranch($branchId, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
+    $path === '/api/logs' && $method === 'GET' => SystemLog::recent(),
     $path === '/api/categories' => $m->categories(),
     $path === '/api/suppliers' => $m->suppliers(),
     $path === '/api/users' && $method === 'GET' => Auth::users(),
@@ -147,6 +158,20 @@ try {
       is_string($body['password'] ?? null) ? $body['password'] : '',
       is_string($body['role'] ?? null) ? $body['role'] : '',
       $body['branch_id'] ?? null
+    ),
+    $userId !== null && $method === 'PUT' => Auth::updateUser(
+      $userId,
+      is_string($body['full_name'] ?? null) ? $body['full_name'] : '',
+      is_string($body['email'] ?? null) ? $body['email'] : '',
+      is_string($body['role'] ?? null) ? $body['role'] : '',
+      $body['branch_id'] ?? null,
+      $body['is_active'],
+      (int)$user['id']
+    ),
+    $userId !== null && $method === 'DELETE' => Auth::deactivateUser($userId, (int)$user['id']),
+    $passwordResetUserId !== null && $method === 'POST' => Auth::resetUserPassword(
+      $passwordResetUserId,
+      is_string($body['password'] ?? null) ? $body['password'] : ''
     ),
     $path === '/api/products' && $method === 'GET' => $products->index($_GET),
     $path === '/api/products' && $method === 'POST' => $m->createProduct($body),
@@ -172,11 +197,17 @@ try {
     $path === '/api/purchase-orders/receive' && $method === 'POST' => (new PurchaseOrderController)->receive($body, $scopeBranchId),
     default => throw new \OutOfBoundsException('Not found'),
   };
-  if ($path === '/api/users' && $method === 'POST') { http_response_code(201); }
+  if (in_array($path, ['/api/users', '/api/branches'], true) && $method === 'POST') { http_response_code(201); }
   echo json_encode($out);
 } catch (\OutOfBoundsException $e) { http_response_code(404); echo json_encode(['error' => $e->getMessage()]);
 } catch (\InvalidArgumentException|\DomainException $e) { http_response_code(422); echo json_encode(['error' => $e->getMessage()]);
 } catch (\Throwable $e) {
   error_log($e); http_response_code(500);
+  try {
+    $actorId = isset($user['id']) && (int)$user['id'] > 0 ? (int)$user['id'] : null;
+    SystemLog::record('error', 'application.exception', get_class($e) . ': ' . $e->getMessage(), $actorId);
+  } catch (\Throwable $loggingError) {
+    error_log('Unable to persist application log: ' . $loggingError->getMessage());
+  }
   echo json_encode(['error' => 'Server error', 'detail' => getenv('APP_DEBUG') === '1' ? $e->getMessage() : null]);
 }

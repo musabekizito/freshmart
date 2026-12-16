@@ -20,6 +20,20 @@ final class RoleAccessTest extends TestCase {
 
   public function testOnlyAdminsCanManageUsers(): void {
     $this->assertTrue(Auth::canAccess('admin', '/api/users', 'POST'));
+    $this->assertTrue(Auth::canAccess('admin', '/api/users/12', 'PUT'));
+    $this->assertTrue(Auth::canAccess('admin', '/api/users/12/reset-password', 'POST'));
     $this->assertFalse(Auth::canAccess('manager', '/api/users', 'GET'));
+    $this->assertFalse(Auth::canAccess('manager', '/api/users/12', 'PUT'));
+    $this->assertFalse(Auth::canAccess('cashier', '/api/users/12/reset-password', 'POST'));
+  }
+
+  public function testOnlyAdminsCanManageBranchesOrViewSystemLogs(): void {
+    $this->assertTrue(Auth::canAccess('admin', '/api/branches', 'POST'));
+    $this->assertTrue(Auth::canAccess('admin', '/api/branches/12', 'DELETE'));
+    $this->assertTrue(Auth::canAccess('admin', '/api/logs', 'GET'));
+    $this->assertTrue(Auth::canAccess('manager', '/api/branches', 'GET'));
+    $this->assertFalse(Auth::canAccess('manager', '/api/branches', 'POST'));
+    $this->assertFalse(Auth::canAccess('manager', '/api/branches/12', 'DELETE'));
+    $this->assertFalse(Auth::canAccess('manager', '/api/logs', 'GET'));
   }
 }
