@@ -263,6 +263,39 @@ final class Auth {
     return ['id' => (int)$userId, 'password_reset' => true];
   }
 
+  public static function changePassword(int $userId, string $currentPassword, string $newPassword): array {
+    if ($userId < 1) { throw new \InvalidArgumentException('Sign in with a user account to change its password'); }
+    if (strlen($newPassword) < 12) {
+      throw new \InvalidArgumentException('Password must be at least 12 characters');
+    }
+
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $statement = $pdo->prepare('SELECT password_hash FROM users WHERE id = ? AND is_active = TRUE FOR UPDATE');
+      $statement->execute([$userId]);
+      $passwordHash = $statement->fetchColumn();
+      if ($passwordHash === false) {
+        throw new \OutOfBoundsException('Active account not found');
+      }
+      if (!password_verify($currentPassword, $passwordHash)) {
+        throw new \DomainException('Current password is incorrect');
+      }
+      if (password_verify($newPassword, $passwordHash)) {
+        throw new \InvalidArgumentException('Choose a password different from your current password');
+      }
+
+      $pdo->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+        ->execute([password_hash($newPassword, PASSWORD_DEFAULT), $userId]);
+      $pdo->commit();
+      if (session_status() === PHP_SESSION_ACTIVE) { session_regenerate_id(true); }
+      return ['password_changed' => true];
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+
   private static function isActive(mixed $value): bool {
     return in_array($value, [true, 1, '1', 't'], true);
   }
@@ -272,7 +305,9 @@ final class Auth {
     if ($role === 'admin') { return true; }
     if ($path === '/api/logs' || str_starts_with($path, '/api/users/') || $path === '/api/users'
       || preg_match('#^/api/branches/\d+$#', $path) || ($path === '/api/branches' && $method !== 'GET')
+      || preg_match('#^/api/suppliers/\d+$#', $path) || ($path === '/api/suppliers' && $method !== 'GET')
       || $path === '/api/db-check') { return false; }
+    if ($path === '/api/auth/change-password' && $method === 'POST') { return true; }
     if ($role === 'manager') { return true; }
 
     if ($method === 'GET' && in_array($path, ['/api/branches', '/api/categories', '/api/suppliers', '/api/products', '/api/inventory/low-stock'], true)) {

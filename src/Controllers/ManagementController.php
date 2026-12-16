@@ -122,7 +122,122 @@ final class ManagementController {
     if ($statement->fetchColumn()) { throw new \DomainException('That branch name is already in use'); }
   }
   public function categories(): array { return $this->all('SELECT id,name FROM categories ORDER BY name'); }
-  public function suppliers(): array { return $this->all('SELECT id,name,phone FROM suppliers ORDER BY name'); }
+  public function suppliers(bool $includeDetails = false): array {
+    $columns = $includeDetails ? 'id,name,contact_person,phone,email,address' : 'id,name,phone';
+    return $this->all("SELECT {$columns} FROM suppliers ORDER BY name");
+  }
+  public function createSupplier(array $data, ?int $actorId): array {
+    [$name, $contact, $phone, $email, $address] = $this->supplierFields($data);
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $pdo->exec('LOCK TABLE suppliers IN SHARE ROW EXCLUSIVE MODE');
+      $this->assertUniqueSupplierName($name);
+      $statement = $pdo->prepare(
+        'INSERT INTO suppliers (name, contact_person, phone, email, address)
+         VALUES (?, ?, ?, ?, ?) RETURNING id'
+      );
+      $statement->execute([$name, $contact, $phone, $email, $address]);
+      $id = (int)$statement->fetchColumn();
+      SystemLog::record('info', 'supplier.created', "Supplier '{$name}' (ID {$id}) created", $actorId);
+      $pdo->commit();
+      return ['id' => $id, 'name' => $name, 'contact_person' => $contact, 'phone' => $phone, 'email' => $email, 'address' => $address];
+    } catch (\PDOException $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      if ($e->getCode() === '23505') { throw new \DomainException('That supplier name is already in use'); }
+      throw $e;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+  public function updateSupplier(int $id, array $data, ?int $actorId): array {
+    if ($id < 1) { throw new \InvalidArgumentException('Select a valid supplier'); }
+    [$name, $contact, $phone, $email, $address] = $this->supplierFields($data);
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $pdo->exec('LOCK TABLE suppliers IN SHARE ROW EXCLUSIVE MODE');
+      $supplier = $pdo->prepare('SELECT id FROM suppliers WHERE id = ? FOR UPDATE');
+      $supplier->execute([$id]);
+      if (!$supplier->fetchColumn()) { throw new \OutOfBoundsException('Supplier not found'); }
+      $this->assertUniqueSupplierName($name, $id);
+      $pdo->prepare(
+        'UPDATE suppliers SET name = ?, contact_person = ?, phone = ?, email = ?, address = ? WHERE id = ?'
+      )->execute([$name, $contact, $phone, $email, $address, $id]);
+      SystemLog::record('info', 'supplier.updated', "Supplier '{$name}' (ID {$id}) updated", $actorId);
+      $pdo->commit();
+      return ['id' => $id, 'name' => $name, 'contact_person' => $contact, 'phone' => $phone, 'email' => $email, 'address' => $address];
+    } catch (\PDOException $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      if ($e->getCode() === '23505') { throw new \DomainException('That supplier name is already in use'); }
+      throw $e;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+  public function deleteSupplier(int $id, ?int $actorId): array {
+    if ($id < 1) { throw new \InvalidArgumentException('Select a valid supplier'); }
+    $pdo = Database::pdo();
+    $pdo->beginTransaction();
+    try {
+      $supplier = $pdo->prepare('SELECT name FROM suppliers WHERE id = ? FOR UPDATE');
+      $supplier->execute([$id]);
+      $name = $supplier->fetchColumn();
+      if ($name === false) { throw new \OutOfBoundsException('Supplier not found'); }
+
+      $references = $pdo->prepare(
+        'SELECT CASE WHEN
+          EXISTS (SELECT 1 FROM products WHERE supplier_id = ?) OR
+          EXISTS (SELECT 1 FROM purchase_orders WHERE supplier_id = ?)
+         THEN 1 ELSE 0 END'
+      );
+      $references->execute([$id, $id]);
+      if ($references->fetchColumn()) {
+        throw new \DomainException('This supplier is assigned to products or purchase orders and cannot be deleted');
+      }
+
+      $pdo->prepare('DELETE FROM suppliers WHERE id = ?')->execute([$id]);
+      SystemLog::record('warning', 'supplier.deleted', "Supplier '{$name}' (ID {$id}) deleted", $actorId);
+      $pdo->commit();
+      return ['id' => $id, 'deleted' => true];
+    } catch (\PDOException $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      if ($e->getCode() === '23503') {
+        throw new \DomainException('This supplier is referenced by products or purchase orders and cannot be deleted');
+      }
+      throw $e;
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) { $pdo->rollBack(); }
+      throw $e;
+    }
+  }
+  private function supplierFields(array $data): array {
+    foreach (['name', 'contact_person', 'phone', 'email', 'address'] as $field) {
+      if (array_key_exists($field, $data) && !is_string($data[$field])) {
+        throw new \InvalidArgumentException('Supplier details must be text');
+      }
+    }
+    $name = is_string($data['name'] ?? null) ? trim($data['name']) : '';
+    $contact = is_string($data['contact_person'] ?? null) ? trim($data['contact_person']) : '';
+    $phone = is_string($data['phone'] ?? null) ? trim($data['phone']) : '';
+    $email = is_string($data['email'] ?? null) ? trim($data['email']) : '';
+    $address = is_string($data['address'] ?? null) ? trim($data['address']) : '';
+    if ($name === '' || strlen($name) > 120 || strlen($contact) > 100 || strlen($phone) > 20
+      || strlen($email) > 120 || ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) || strlen($address) > 200) {
+      throw new \InvalidArgumentException('Enter a valid supplier name and optional contact details within the allowed lengths');
+    }
+    return [$name, $contact === '' ? null : $contact, $phone === '' ? null : $phone, $email === '' ? null : $email, $address === '' ? null : $address];
+  }
+  private function assertUniqueSupplierName(string $name, ?int $excludeId = null): void {
+    $sql = 'SELECT 1 FROM suppliers WHERE LOWER(name) = LOWER(?)';
+    $params = [$name];
+    if ($excludeId !== null) { $sql .= ' AND id <> ?'; $params[] = $excludeId; }
+    $statement = Database::pdo()->prepare($sql);
+    $statement->execute($params);
+    if ($statement->fetchColumn()) { throw new \DomainException('That supplier name is already in use'); }
+  }
   public function customers(): array { return $this->all('SELECT id,full_name,phone,email,loyalty_points FROM customers ORDER BY loyalty_points DESC, id DESC LIMIT 100'); }
   public function purchaseOrders(?int $branchId = null): array {
     $sql = 'SELECT po.id,b.name AS branch,s.name AS supplier,po.status,po.created_at::date AS date,

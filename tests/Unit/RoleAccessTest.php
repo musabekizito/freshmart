@@ -36,4 +36,24 @@ final class RoleAccessTest extends TestCase {
     $this->assertFalse(Auth::canAccess('manager', '/api/branches/12', 'DELETE'));
     $this->assertFalse(Auth::canAccess('manager', '/api/logs', 'GET'));
   }
+
+  public function testOnlyAdminsCanManageSuppliersWhileStaffCanReadTheSupplierList(): void {
+    $this->assertTrue(Auth::canAccess('admin', '/api/suppliers', 'GET'));
+    $this->assertTrue(Auth::canAccess('admin', '/api/suppliers', 'POST'));
+    $this->assertTrue(Auth::canAccess('admin', '/api/suppliers/12', 'PUT'));
+    $this->assertTrue(Auth::canAccess('admin', '/api/suppliers/12', 'DELETE'));
+    foreach (['manager', 'cashier', 'storekeeper'] as $role) {
+      $this->assertTrue(Auth::canAccess($role, '/api/suppliers', 'GET'));
+      $this->assertFalse(Auth::canAccess($role, '/api/suppliers', 'POST'));
+      $this->assertFalse(Auth::canAccess($role, '/api/suppliers/12', 'PUT'));
+      $this->assertFalse(Auth::canAccess($role, '/api/suppliers/12', 'DELETE'));
+    }
+  }
+
+  public function testEveryAuthenticatedRoleCanChangeItsOwnPassword(): void {
+    foreach (['admin', 'manager', 'cashier', 'storekeeper'] as $role) {
+      $this->assertTrue(Auth::canAccess($role, '/api/auth/change-password', 'POST'));
+    }
+    $this->assertFalse(Auth::canAccess('cashier', '/api/auth/change-password', 'GET'));
+  }
 }

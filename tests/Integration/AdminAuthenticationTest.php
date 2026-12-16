@@ -188,6 +188,42 @@ final class AdminAuthenticationTest extends TestCase {
     }
   }
 
+  public function testUserCanChangeOwnPasswordWithTheCurrentPassword(): void {
+    Auth::startSession();
+    unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
+    $email = 'password-change-' . bin2hex(random_bytes(6)) . '@example.test';
+    $userId = null;
+
+    try {
+      $insert = $this->pdo->prepare(
+        "INSERT INTO users (full_name, email, password_hash, role, is_active)
+         VALUES ('Password test user', ?, ?, 'admin', TRUE) RETURNING id"
+      );
+      $insert->execute([$email, password_hash('current password 123', PASSWORD_DEFAULT)]);
+      $userId = (int)$insert->fetchColumn();
+      $_SESSION['user_id'] = $userId;
+
+      try {
+        Auth::changePassword($userId, 'wrong current password', 'replacement password 456');
+        $this->fail('A wrong current password must be rejected');
+      } catch (\DomainException $e) {
+        $this->assertSame('Current password is incorrect', $e->getMessage());
+      }
+
+      $this->assertSame(
+        ['password_changed' => true],
+        Auth::changePassword($userId, 'current password 123', 'replacement password 456')
+      );
+      $this->assertNull(Auth::login($email, 'current password 123'));
+      $this->assertSame($userId, Auth::login($email, 'replacement password 456')['id']);
+    } finally {
+      if ($userId !== null) {
+        $this->pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
+      }
+      unset($_SESSION['user_id'], $_SESSION['admin_user_id']);
+    }
+  }
+
   public function testFirstAdminSetupReplacesTheLegacySeedAndCloses(): void {
     Auth::startSession();
     unset($_SESSION['user_id'], $_SESSION['admin_user_id']);

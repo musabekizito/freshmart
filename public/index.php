@@ -21,6 +21,7 @@ $productId = preg_match('#^/api/products/(\d+)$#', $path, $mm) ? (int)$mm[1] : n
 $customerId = preg_match('#^/api/customers/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $purchaseOrderId = preg_match('#^/api/purchase-orders/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $branchId = preg_match('#^/api/branches/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
+$supplierId = preg_match('#^/api/suppliers/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $userId = preg_match('#^/api/users/(\d+)$#', $path, $mm) ? (int)$mm[1] : null;
 $passwordResetUserId = preg_match('#^/api/users/(\d+)/reset-password$#', $path, $mm) ? (int)$mm[1] : null;
 try {
@@ -120,6 +121,13 @@ try {
   if ($userId !== null && $method === 'PUT' && !is_bool($body['is_active'] ?? null)) {
     throw new \InvalidArgumentException('is_active must be a boolean');
   }
+  if ($path === '/api/auth/change-password' && $method === 'POST') {
+    foreach (['current_password', 'new_password'] as $field) {
+      if (!isset($body[$field]) || !is_string($body[$field])) {
+        throw new \InvalidArgumentException('Current and new passwords are required');
+      }
+    }
+  }
   $scopeBranchId = $user !== null && $user['role'] !== 'admin' ? (int)$user['branch_id'] : null;
   if ($scopeBranchId !== null) {
     if (in_array($path, ['/api/products', '/api/inventory/low-stock', '/api/reports/daily', '/api/reports/top-products', '/api/sales/recent'], true)) {
@@ -148,9 +156,17 @@ try {
     $path === '/api/branches' && $method === 'POST' => $m->createBranch($body, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
     $branchId !== null && $method === 'PUT' => $m->updateBranch($branchId, $body, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
     $branchId !== null && $method === 'DELETE' => $m->deleteBranch($branchId, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
+    $path === '/api/suppliers' && $method === 'GET' => $m->suppliers($user['role'] === 'admin'),
+    $path === '/api/suppliers' && $method === 'POST' => $m->createSupplier($body, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
+    $supplierId !== null && $method === 'PUT' => $m->updateSupplier($supplierId, $body, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
+    $supplierId !== null && $method === 'DELETE' => $m->deleteSupplier($supplierId, isset($user['id']) && $user['id'] > 0 ? (int)$user['id'] : null),
     $path === '/api/logs' && $method === 'GET' => SystemLog::recent(),
+    $path === '/api/auth/change-password' && $method === 'POST' => Auth::changePassword(
+      (int)$user['id'],
+      $body['current_password'],
+      $body['new_password']
+    ),
     $path === '/api/categories' => $m->categories(),
-    $path === '/api/suppliers' => $m->suppliers(),
     $path === '/api/users' && $method === 'GET' => Auth::users(),
     $path === '/api/users' && $method === 'POST' => Auth::createUser(
       is_string($body['full_name'] ?? null) ? $body['full_name'] : '',
@@ -197,7 +213,7 @@ try {
     $path === '/api/purchase-orders/receive' && $method === 'POST' => (new PurchaseOrderController)->receive($body, $scopeBranchId),
     default => throw new \OutOfBoundsException('Not found'),
   };
-  if (in_array($path, ['/api/users', '/api/branches'], true) && $method === 'POST') { http_response_code(201); }
+  if (in_array($path, ['/api/users', '/api/branches', '/api/suppliers'], true) && $method === 'POST') { http_response_code(201); }
   echo json_encode($out);
 } catch (\OutOfBoundsException $e) { http_response_code(404); echo json_encode(['error' => $e->getMessage()]);
 } catch (\InvalidArgumentException|\DomainException $e) { http_response_code(422); echo json_encode(['error' => $e->getMessage()]);

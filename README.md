@@ -21,6 +21,8 @@ Admins can create accounts from **User Accounts**, assign a role and branch, and
 
 Admins can add and edit branches from **Branches**. A branch can only be permanently deleted when it has no assigned staff, sales, orders, stock movements, or non-zero inventory; at least one branch must remain. Branch changes and unexpected application errors appear in the admin-only **System Logs** screen, which shows the latest 200 entries.
 
+Admins can add, update, and delete suppliers from **Suppliers**. Suppliers already assigned to products or purchase orders are protected from deletion. Assign a supplier to a product using the **Supplier** field in the product form.
+
 Fresh databases create the application log table automatically. For an existing database, apply `database/03_system_logs.sql` as the schema owner, then grant the app role access to the new table and sequence:
 
 ```sql
