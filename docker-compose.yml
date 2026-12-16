@@ -1,4 +1,4 @@
-name: freshmart
+﻿name: freshmart
 
 x-app-env: &app-env
   DB_HOST: db
@@ -36,7 +36,7 @@ services:
     restart: unless-stopped
     environment: *app-env
     ports:
-      - "127.0.0.1:${APP_PORT:-8080}:80"
+      - "0.0.0.0:${APP_PORT:-8080}:80"
     networks: [backend]
     depends_on:
       db:

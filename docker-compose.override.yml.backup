@@ -1,0 +1,22 @@
+services:
+  db:
+    ports:
+      - "${DB_HOST_PORT:-5433}:5432"
+
+  app:
+    environment:
+      APP_DEBUG: 1
+      APP_ENV: development
+      APP_AUTH_DISABLED: 1
+    volumes:
+      - ./public:/var/www/html/public
+      - ./src:/var/www/html/src
+
+  adminer:
+    image: adminer:4
+    restart: unless-stopped
+    profiles: ["tools"]
+    ports:
+      - "8082:8080"
+    networks: [backend]
+    depends_on: [db]
