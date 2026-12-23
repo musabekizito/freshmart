@@ -43,3 +43,35 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   GRANT USAGE, SELECT ON SEQUENCES TO freshmart;
 ```
+# Restart kubernet 
+1. minikube start -p freshmart --driver=docker
+2. minikube status -p freshmart
+   kubectl config use-context freshmart
+   kubectl get nodes
+   kubectl get pods -n freshmart
+3. docker exec jenkins sh -c "getent hosts freshmart"
+   docker exec jenkins sh -c "curl --cacert /tmp/minikube-ca.crt -sS -o /dev/null -w 'Minikube API HTTP: %{http_code}\n' https://freshmart:8443/readyz"
+   docker exec jenkins sh -c "KUBECONFIG=/tmp/jenkins-kubeconfig.yaml kubectl get nodes"
+4. kubectl port-forward --address 0.0.0.0 -n freshmart svc/freshmart-app 8083:80 
+
+# Credentials
+=========Admin==========
+Username: Admin
+Email: admin@freshmart.rw
+Password: FreshMart@2026Secure!
+
+========Cashier=========
+Username: Cashier
+Email: cashier@gmail.com
+Password: FreshMart@2026Secure!
+
+========Storekeeper=========
+Username: Storekeeper
+Email: storekeeper@gmail.com
+Password: FreshMart@2026Secure!
+
+======Manager=======
+
+Username: Manager
+Email: manager@gmail.com
+Password: FreshMart@2026Secure!
