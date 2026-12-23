@@ -75,3 +75,4 @@ Password: FreshMart@2026Secure!
 Username: Manager
 Email: manager@gmail.com
 Password: FreshMart@2026Secure!
+<!-- GitHub webhook test: December 23, 2026 -->
