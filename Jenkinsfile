@@ -1,8 +1,4 @@
-﻿def onMain() {
-  return (env.BRANCH_NAME_CI ?: '').tokenize('/').last() == 'main'
-}
-
-pipeline {
+﻿pipeline {
   agent any
 
   parameters {
@@ -303,7 +299,7 @@ pipeline {
     stage('Publish Image') {
       when {
         expression {
-          onMain()
+          (env.BRANCH_NAME_CI ?: '').tokenize('/').last() == 'main'
         }
       }
 
@@ -379,7 +375,7 @@ pipeline {
     stage('Deploy') {
       when {
         expression {
-          onMain()
+          (env.BRANCH_NAME_CI ?: '').tokenize('/').last() == 'main'
         }
       }
 
