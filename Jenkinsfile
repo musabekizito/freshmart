@@ -1,5 +1,4 @@
-
-def onMain() {
+﻿def onMain() {
   return (env.BRANCH_NAME_CI ?: '').tokenize('/').last() == 'main'
 }
 
@@ -12,8 +11,6 @@ pipeline {
       defaultValue: 'ghcr.io/musabekizito/freshmart',
       description: 'Image name. For publishing use ghcr.io/<your-github-user>/freshmart'
     )
-
-
   }
 
   environment {
@@ -187,7 +184,6 @@ pipeline {
           echo "Starting FreshMart PHP security scan..."
 
           if command -v semgrep >/dev/null 2>&1; then
-
             semgrep \
               --config p/php \
               --metrics=off \
@@ -197,9 +193,7 @@ pipeline {
               --json \
               -o build/semgrep.json \
               src public
-
           else
-
             docker run --rm \
               -v "$PWD:/src" \
               -w /src \
@@ -212,7 +206,6 @@ pipeline {
               --json \
               -o build/semgrep.json \
               src public
-
           fi
 
           echo "SAST scan completed successfully."
@@ -241,13 +234,13 @@ pipeline {
           echo "Validating FreshMart Helm chart..."
 
           helm version
-
           helm lint helm/freshmart
 
           helm template freshmart helm/freshmart \
             --namespace freshmart \
             --set-string db.password=test-password \
             --set-string db.adminSetupKey=test-admin-key
+
           echo "Helm chart validation successful."
         '''
       }
@@ -285,10 +278,8 @@ pipeline {
             "$IMAGE:$TAG"
 
           for i in $(seq 1 15); do
-
             if docker exec fm-smoke-$BUILD_NUMBER \
               curl -fs http://localhost/health; then
-
               echo "Application is healthy."
               exit 0
             fi
@@ -297,9 +288,7 @@ pipeline {
           done
 
           echo "Smoke test failed: /health did not respond."
-
           docker logs fm-smoke-$BUILD_NUMBER --tail 20
-
           exit 1
         '''
       }
@@ -327,7 +316,7 @@ pipeline {
           )
         ]) {
           sh '''
-            set -e
+            set -eu
 
             case "$IMAGE" in
               ghcr.io/*) ;;
@@ -337,14 +326,51 @@ pipeline {
                 ;;
             esac
 
-            echo "$REGISTRY_PASSWORD" | docker login ghcr.io \
+            echo "Logging in to GitHub Container Registry..."
+
+            # Do not print the registry password in the Jenkins console.
+            set +x
+            printf '%s' "$REGISTRY_PASSWORD" | docker login ghcr.io \
               --username "$REGISTRY_USER" \
               --password-stdin
+            set -x
 
-            docker push "$IMAGE:$TAG"
-            docker push "$IMAGE:latest"
+            # Retry an individual tag push because registry uploads can
+            # occasionally time out while waiting for GHCR response headers.
+            push_with_retry() {
+              image_ref="$1"
+              attempt=1
+              max_attempts=3
 
-            docker logout ghcr.io
+              while [ "$attempt" -le "$max_attempts" ]; do
+                echo "Pushing $image_ref (attempt $attempt/$max_attempts)..."
+
+                if docker push "$image_ref"; then
+                  echo "Successfully pushed $image_ref"
+                  return 0
+                fi
+
+                echo "Push attempt $attempt failed for $image_ref."
+
+                if [ "$attempt" -lt "$max_attempts" ]; then
+                  echo "Waiting 30 seconds before retrying..."
+                  sleep 30
+                fi
+
+                attempt=$((attempt + 1))
+              done
+
+              echo "ERROR: Failed to push $image_ref after $max_attempts attempts."
+              return 1
+            }
+
+            # Always attempt logout, including when a push fails.
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+
+            push_with_retry "$IMAGE:$TAG"
+            push_with_retry "$IMAGE:latest"
+
+            echo "Both FreshMart image tags were published successfully."
           '''
         }
       }
@@ -383,7 +409,6 @@ pipeline {
             echo "Checking Kubernetes connection..."
 
             kubectl config current-context
-
             kubectl get nodes --request-timeout=15s
 
             echo "Configuring GHCR image pull credentials..."
@@ -407,6 +432,7 @@ pipeline {
               --set-string image.tag="$TAG" \
               --set-string db.password="$APP_DB_PASSWORD" \
               --set-string db.adminSetupKey="$ADMIN_SETUP_KEY"
+
             echo "Checking deployment status..."
 
             kubectl get pods -n freshmart
